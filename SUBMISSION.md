@@ -22,7 +22,7 @@
 Medical bills and insurance "explanation of benefits" statements are some of the most confusing, and most expensive to misread, documents people get. People pay bills they don't actually owe, miss the deadline to appeal a denial, and never notice that a test was billed twice. Those documents also carry the most sensitive data people have, so pasting them into a chatbot is a bad idea. We wanted an assistant that reads them like an expert and never sends them anywhere.
 
 ## What it does
-Take a photo, open a PDF (including scans) or paste the text of a medical bill, an insurance statement or a health record.
+Take a photo, open a PDF (including scans) or paste the text of a medical bill, an insurance statement, a health record or any other letter. MedDecode recognises what kind of document it is on its own, in code, and shows what it detected.
 
 **Bills & insurance:** MedDecode explains what the document is and shows billed, insurance paid, adjustments and **what you owe**, each amount checked against the document, with **the math re-checked in code**. It flags **possible duplicate charges**, recognises **"This is not a bill"** statements, explains **why a claim was denied**, **computes the appeal deadline** from the notice date, and **drafts an appeal letter** on the device.
 
@@ -48,7 +48,7 @@ Every result can be read aloud. Tap any jargon or CPT code ("prior authorization
 Tracking bills and deadlines over time with on-device storage behind Face ID, reading multi-page statements faster, and a version for caregivers managing a parent's paperwork.
 
 ### Testing instructions
-The app runs on the iOS 27 simulator (with Apple Intelligence on the Mac) or on an iPhone 15 Pro or newer. Tap **Bills → Urgent care bill → Explain on this iPhone**, then **Insurance denial** (appeal deadline, appeal letter, "Prior authorization" lookup), then **Records → Lab results**. Bills and records need no setup or network. Term lookups need a Firebase project and an App Check debug token (see README).
+The app runs on the iOS 27 simulator (with Apple Intelligence on the Mac) or on an iPhone 15 Pro or newer. Tap the **Urgent care bill** sample → **Explain this document**, then **Insurance denial** (appeal deadline, appeal letter, "Prior authorization" lookup), then **Lab results**. The app detects each type automatically. Bills and records need no setup or network. Term lookups need a Firebase project and an App Check debug token (see README).
 
 ## YouTube
 - Title: `MedDecode: medical bills and records explained privately on iPhone (#BuildHybridAI, Firebase AI Logic)`

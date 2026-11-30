@@ -140,6 +140,31 @@ let sampleBills: [SampleLetter] = [
   """),
 ]
 
+/// Decides what kind of document was scanned, in code (no AI, nothing sent anywhere).
+enum DocumentKind {
+  static func detect(_ text: String) -> Mode {
+    let t = text.lowercased()
+    func has(_ w: String) -> Bool { t.contains(w) }
+    let money = t.range(of: #"\$\s?\d[\d,]*\.\d{2}"#, options: .regularExpression) != nil
+    let medical = MedicalContentDetector.looksMedical(text)
+    let billWords = ["explanation of benefits", "amount you owe", "patient balance", "balance due", "insurance paid",
+                     "plan paid", "billed", "total charges", "itemized", "claim", "patient responsibility", "statement",
+                     "amount due", "not a bill", "cpt", "denial", "adverse benefit"]
+    let recordWords = ["lab report", "laboratory", "reference", "discharge", "prescription", "rx#", "rx #", "refills",
+                       "by mouth", "tablet", "result", "diagnosis", "immunization", "vaccine", "radiology", "impression",
+                       "follow-up", "medication"]
+    let labRows = LabRangeParser.parse(text).count
+    let billHits = billWords.filter(has).count
+    let recordHits = recordWords.filter(has).count
+    if labRows >= 2 { return .medical }
+    if medical || billHits >= 2 {
+      if money && billHits >= 1 && billHits >= recordHits { return medical || billHits >= 2 ? .bills : .letters }
+      if medical { return .medical }
+    }
+    return .letters
+  }
+}
+
 enum Mode: String, CaseIterable, Identifiable {
   case bills = "Bills & insurance"
   case medical = "Health records"
@@ -148,6 +173,13 @@ enum Mode: String, CaseIterable, Identifiable {
   /// Bills, insurance statements and health records are read only on the iPhone, never in the cloud.
   var onDeviceOnly: Bool { self != .letters }
   var shortName: String { self == .bills ? "Bills" : (self == .medical ? "Records" : "Letters") }
+  var detectedLabel: String {
+    switch self {
+    case .bills: return "Medical bill or insurance statement · read only on this iPhone"
+    case .medical: return "Health record · read only on this iPhone"
+    case .letters: return "Letter · on-device first"
+    }
+  }
 }
 
 struct ContentView: View {
@@ -192,16 +224,7 @@ struct ContentView: View {
         ScrollView {
           VStack(alignment: .leading, spacing: 20) {
             intro
-            Picker("Document type", selection: $mode) {
-              ForEach(Mode.allCases) { Text($0.shortName).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .onChange(of: mode) { _, _ in
-              let carried = carryOverText
-              clearAll()
-              if let carried { carryOverText = nil; letter = carried; Task { await runDecode() } }
-            }
-            if mode.onDeviceOnly { medicalNotice }
+            medicalNotice
             inputCard.id("input")
             if let error {
               VStack(alignment: .leading, spacing: 10) {
@@ -209,13 +232,14 @@ struct ContentView: View {
                   .font(.callout).foregroundStyle(.red)
                 if offerMedicalMode && mode == .letters {
                   Button {
-                    carryOverText = letter
-                    mode = BillVerifier.money(letter) != nil && letter.range(of: #"(?i)\b(bill|balance|owe|charges|claim|benefits)\b"#, options: .regularExpression) != nil ? .bills : .medical
+                    let kind: Mode = BillVerifier.money(letter) != nil && letter.range(of: #"(?i)\b(bill|balance|owe|charges|claim|benefits)\b"#, options: .regularExpression) != nil ? .bills : .medical
+                    Task { await runDecode(forced: kind) }
                   } label: { Label("Read it privately on this iPhone instead", systemImage: "lock.doc") }
                   .buttonStyle(.borderedProminent).tint(.teal)
                 }
               }
             }
+            if hasResult { detectedChip }
             if mode == .letters, let result { resultCard(result).id("result") }
             if mode == .letters, result != nil { askCard.id("ask") }
             if mode == .medical, let medical { medicalCard(medical).id("result") }
@@ -338,8 +362,8 @@ struct ContentView: View {
     }
     // 3. Health records: lab results, flags checked against printed ranges
     scrollTarget = "input"; await pause(1)
-    mark("records"); withAnimation { mode = .medical }
-    await pause(2.5)
+    mark("records")
+    await pause(1)
     mark("rec_fill"); setLetter(sampleMedical[0].text)
     await pause(1.5)
     mark("rec_decode"); await runDecode(); mark("rec_result")
@@ -352,13 +376,9 @@ struct ContentView: View {
 
   private var intro: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(mode == .bills ? "Understand your medical bills" : (mode == .medical ? "Understand your health records" : "Got a confusing letter?"))
+      Text("Understand your medical paperwork")
         .font(.title.weight(.bold))
-      Text(mode == .bills
-           ? "Hospital bills, insurance statements (EOBs) and denials: what you really owe, whether the math adds up, and how to appeal. Read only by your iPhone."
-           : mode == .medical
-           ? "Lab results, discharge papers and prescription labels are read only by your iPhone. They are never uploaded."
-           : "Snap or paste it. Your phone explains it in plain English and finds the deadline and what to do. If the cloud is ever needed, it asks first and hides the personal details it finds.")
+      Text("Bills, insurance statements, denials, lab results, prescriptions and other letters. Scan, upload or paste it; MedDecode recognises what it is. Medical documents are read only on this iPhone.")
         .font(.body).foregroundStyle(.secondary)
     }
   }
@@ -391,7 +411,7 @@ struct ContentView: View {
           .frame(minHeight: 120, maxHeight: 220)
           .scrollContentBackground(.hidden)
         if letter.isEmpty {
-          Text(mode == .letters ? "…or type the letter's text here" : "…or type the document's text here")
+          Text("…or type the document's text here")
             .foregroundStyle(.tertiary).padding(.top, 8).padding(.leading, 5)
             .allowsHitTesting(false)
         }
@@ -407,7 +427,7 @@ struct ContentView: View {
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 8) {
           Text("Try:").font(.footnote).foregroundStyle(.secondary)
-          ForEach(mode == .bills ? sampleBills : (mode == .medical ? sampleMedical : [sampleLetters[0], sampleLetters[2]])) { s in
+          ForEach([sampleBills[1], sampleBills[0], sampleMedical[0], sampleMedical[2], sampleBills[3], sampleLetters[0], sampleLetters[2]]) { s in
             Button(s.label) { setLetter(s.text) }
               .buttonStyle(.bordered).controlSize(.small)
           }
@@ -419,7 +439,7 @@ struct ContentView: View {
       } label: {
         HStack {
           if busy { ProgressView().tint(.white); Text("Reading…") }
-          else { Image(systemName: mode.onDeviceOnly ? "lock.doc" : "wand.and.sparkles"); Text(mode.onDeviceOnly ? "Explain on this iPhone" : "Explain this letter") }
+          else { Image(systemName: "wand.and.sparkles"); Text("Explain this document") }
         }
         .font(.headline)
         .frame(maxWidth: .infinity, minHeight: 34)
@@ -505,6 +525,23 @@ struct ContentView: View {
     .padding(12)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 12))
+  }
+
+  private var hasResult: Bool { result != nil || medical != nil || bill != nil }
+
+  private var detectedChip: some View {
+    HStack(spacing: 8) {
+      Label("Detected: \(mode.detectedLabel)", systemImage: mode.onDeviceOnly ? "lock.shield.fill" : "doc.text")
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(mode.onDeviceOnly ? .teal : .secondary)
+      Spacer(minLength: 0)
+      Menu("Change") {
+        ForEach(Mode.allCases.filter { $0 != mode }) { m in
+          Button("Read as \(m.rawValue.lowercased())") { Task { await runDecode(forced: m) } }
+        }
+      }
+      .font(.caption)
+    }
   }
 
   // MARK: Bills & insurance
@@ -890,12 +927,11 @@ struct ContentView: View {
     .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 18))
   }
 
-  @ViewBuilder private var settings: some View {
-    if mode.onDeviceOnly {
-      Text("Bills, insurance statements and health records never use the cloud, even when the on-device model is unavailable. On-device model: \(decoder.onDeviceStatus)")
-        .font(.caption).foregroundStyle(.secondary).padding(.top, 8)
-    } else {
+  private var settings: some View {
+    VStack(alignment: .leading, spacing: 8) {
       lettersSettings
+      Text("Medical bills, insurance statements and health records never use the cloud, even when the on-device model is unavailable.")
+        .font(.caption).foregroundStyle(.secondary)
     }
   }
 
@@ -929,9 +965,11 @@ struct ContentView: View {
     speaker.stop()
   }
 
-  private func runDecode() async {
+  private func runDecode(forced: Mode? = nil) async {
     focus = nil
     let id = UUID(); requestID = id
+    // Recognise the document type in code; the user can change it from the "Detected" chip.
+    mode = forced ?? DocumentKind.detect(letter)
     let startMode = mode
     busy = true; error = nil; answers = []; offerMedicalMode = false
     defer { if requestID == id { busy = false } }

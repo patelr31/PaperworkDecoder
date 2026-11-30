@@ -351,7 +351,9 @@ enum MedicalContentDetector {
                                "lab report", "laboratory", "mrn", "medical record", "explanation of benefits", "date of service",
                                "physician", "hospital", "medicare", "medicaid", "mri", "x-ray", "ct scan", "dosage",
                                "refills", "pharmacy", "prior authorization", "oncology", "chemotherapy", "hiv", "pregnan",
-                               "mental health", "therapy", "patient", "paciente", "receta", "diagnóstico", "médico", "laboratorio"]
+                               "mental health", "therapy", "patient", "paciente", "receta", "diagnóstico", "médico", "laboratorio",
+                               "vaccine", "vaccination", "immunization", "immunisation", "booster", "radiology", "ultrasound",
+                               "biopsy", "pathology", "allerg", "prescribed"]
   private static let weak = ["clinic", "doctor", "dr.", "medical", "health plan", "insurance", "claim", "procedure", "tablet",
                              "capsule", "symptom", "treatment", "salud", "hospitalización"]
   static func looksMedical(_ text: String) -> Bool {

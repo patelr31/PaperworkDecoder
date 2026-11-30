@@ -266,10 +266,22 @@ enum BillVerifier {
   static func appealDeadline(in source: String) -> String? {
     let ns = source as NSString
     let pattern = #"(?i)within\s+(\d{1,3})\s+days\s+(?:of|from|after)\s+[^()\d]{0,60}?\(?\s*((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2},\s+\d{4}|\d{1,2}/\d{1,2}/\d{4})\s*\)?"#
-    guard let re = try? NSRegularExpression(pattern: pattern),
-          let m = re.firstMatch(in: source, range: NSRange(location: 0, length: ns.length)),
-          let days = Int(ns.substring(with: m.range(at: 1))) else { return nil }
-    let dateText = ns.substring(with: m.range(at: 2))
+    var days: Int?
+    var dateText: String?
+    if let re = try? NSRegularExpression(pattern: pattern),
+       let m = re.firstMatch(in: source, range: NSRange(location: 0, length: ns.length)) {
+      days = Int(ns.substring(with: m.range(at: 1))); dateText = ns.substring(with: m.range(at: 2))
+    } else if let re = try? NSRegularExpression(pattern: #"(?i)within\s+(\d{1,3})\s+days\s+(?:of|from|after)\s+(?:the\s+)?(?:date\s+of\s+)?(?:this\s+)?(?:notice|letter|denial|decision|statement)"#),
+              let m = re.firstMatch(in: source, range: NSRange(location: 0, length: ns.length)) {
+      // "within 180 days of the date of this notice" with the date printed elsewhere ("Date of notice: …").
+      days = Int(ns.substring(with: m.range(at: 1)))
+      let label = #"(?i)(?:date of (?:this )?(?:notice|letter|denial|decision)|notice date|letter date|date of statement|statement date)\s*:?\s*((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2},\s+\d{4}|\d{1,2}/\d{1,2}/\d{4})"#
+      if let lr = try? NSRegularExpression(pattern: label),
+         let lm = lr.firstMatch(in: source, range: NSRange(location: 0, length: ns.length)) {
+        dateText = ns.substring(with: lm.range(at: 1))
+      }
+    }
+    guard let days, let dateText else { return nil }
     let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX")
     var start: Date?
     for fmt in ["MMMM d, yyyy", "MMM d, yyyy", "MMM. d, yyyy", "MM/dd/yyyy", "M/d/yyyy"] {

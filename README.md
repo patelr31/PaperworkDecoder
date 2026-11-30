@@ -10,7 +10,7 @@ Medical bills and insurance "explanation of benefits" statements are among the m
 
 ## What it does
 
-Pick **Bills**, **Records** or **Letters**, then take a **photo**, open a **file** (PDF, including scans, images, text) or **paste** text.
+Take a **photo**, open a **file** (PDF, including scans, images, text) or **paste** text. **MedDecode recognises what it is** (a medical bill or insurance statement, a health record, or another letter) with rules in code, no AI and nothing sent anywhere. It shows what it detected, and you can change it with one tap.
 
 **Bills & insurance (on-device only)**
 - What it is, who sent it, and what it means, in plain English
@@ -83,10 +83,10 @@ Everything except term lookups and the letters fallback works without Firebase.
 
 ## Try it
 
-- **Bills → Urgent care bill → Explain on this iPhone**: "$84.00 you owe · the math adds up · possible duplicate charge".
-- **Bills → Insurance denial**: denial reason, "Appeal by May 19, 2027", **Draft an appeal letter**, then tap **Prior authorization** (cloud, term only).
-- **Bills → EOB (not a bill)**: "This is not a bill".
-- **Records → Lab results**: flags from the printed ranges.
+- **Urgent care bill → Explain this document**: "$84.00 you owe · the math adds up · possible duplicate charge".
+- **Insurance denial**: denial reason, "Appeal by May 19, 2027", **Draft an appeal letter**, then tap **Prior authorization** (cloud, term only).
+- **EOB (not a bill)**: "This is not a bill".
+- **Lab results**: flags from the printed ranges.
 - **File**: any PDF (text or scanned), photo or text file.
 - Turn on Airplane mode: bills and records still work.
 

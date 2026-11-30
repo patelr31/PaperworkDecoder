@@ -41,6 +41,11 @@ enum TestHarness {
           record["ocrChars"] = text.count
           record["ocrHead"] = String(text.prefix(80))
         }
+        if env["TEST_MODE"] == "auto" {
+          appLog.notice("TEST[\(run, privacy: .public)] item \(name, privacy: .public) :: DETECTED \(DocumentKind.detect(text).shortName, privacy: .public)")
+          appLog.notice("TEST[\(run, privacy: .public)] result {\"file\":\"\(name, privacy: .public)\"}")
+          continue
+        }
         if env["TEST_MODE"] == "bills" {
           guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw HarnessError.noText }
           let b = try await BillDecoder().decode(text, statusIfUnavailable: decoder.onDeviceStatus,
