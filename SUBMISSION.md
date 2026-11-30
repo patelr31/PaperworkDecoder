@@ -14,7 +14,7 @@
 
 **Repo:** https://github.com/patelr31/PaperworkDecoder
 
-**Video:** (YouTube link to `demo/MedDecode-demo.mp4`)
+**Video:** your YouTube link for `demo/MedDecode-demo.mp4` (title and description are in the YouTube section below)
 
 ### About the project (paste as-is)
 
@@ -51,6 +51,52 @@ Tracking bills and deadlines over time with on-device storage behind Face ID, re
 The app runs on the iOS 27 simulator (with Apple Intelligence on the Mac) or on an iPhone 15 Pro or newer. Tap the **Urgent care bill** sample → **Explain this document**, then **Insurance denial** (appeal deadline, appeal letter, "Prior authorization" lookup), then **Lab results**. The app detects each type automatically. Bills and records need no setup or network. Term lookups need a Firebase project and an App Check debug token (see README).
 
 ## YouTube
-- Title: `MedDecode: medical bills and records explained privately on iPhone (#BuildHybridAI, Firebase AI Logic)`
-- Visibility: **Public**
-- Description: the elevator pitch, plus the repo link.
+
+**File to upload:** `demo/MedDecode-demo.mp4` (2:17)
+**Visibility:** Public
+
+**Title** (copy):
+```
+MedDecode: medical bills and records explained privately on iPhone (#BuildHybridAI, Firebase AI Logic)
+```
+
+**Description** (copy):
+```
+MedDecode explains medical bills, insurance statements (EOBs), claim denials and health records in plain English, right on your iPhone. Your documents never leave the phone.
+
+Scan, upload or paste a document and MedDecode recognises what it is. Then it shows:
+• What you owe, with every amount checked against the document and the math re-checked in code
+• Possible duplicate charges (like a test billed twice)
+• "This is not a bill" statements, so you don't pay an EOB
+• Why a claim was denied, and your appeal deadline, computed from the notice date
+• An appeal letter, drafted on the device
+• Lab results with high/low flags taken from the ranges printed on your report, not guessed by AI
+• Medicines exactly as written, with STOP instructions highlighted
+
+How it uses hybrid inference with Firebase AI Logic:
+• On-device: Apple Foundation Models read and explain every medical document. No cloud fallback for health data, ever. Works in Airplane mode.
+• Cloud: tap a term or code like "prior authorization" or "CPT 99213" and only that term is sent to Gemini through Firebase AI Logic, with your permission. Never your document.
+• Firebase App Check protects the AI Logic endpoint.
+
+Not medical, legal or financial advice. All documents in this demo are fictional.
+
+Built for #BuildHybridAI 2026: https://firebasehybridaihackathon.devpost.com/
+Code (Apache-2.0): https://github.com/patelr31/PaperworkDecoder
+
+Chapters
+0:00 The problem
+0:11 Urgent care bill: what you owe, math check, duplicate charge
+0:36 Insurance denial: reason and appeal deadline
+0:56 Appeal letter drafted on the device
+1:09 Cloud lookup: only the term is sent
+1:22 Lab results: flags from the printed ranges
+2:05 Summary
+
+#BuildHybridAI #Firebase #FirebaseAILogic #Gemini #iOS #AppleIntelligence #HealthTech
+```
+
+## Links (copy into Devpost)
+
+- **Repository:** https://github.com/patelr31/PaperworkDecoder
+- **Video:** paste your YouTube link here after uploading
+- **Hackathon:** https://firebasehybridaihackathon.devpost.com/
