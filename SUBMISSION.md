@@ -14,7 +14,7 @@
 
 **Repo:** https://github.com/patelr31/PaperworkDecoder
 
-**Video:** your YouTube link for `demo/MedDecode-demo.mp4` (title and description are in the YouTube section below)
+**Video:** https://youtu.be/DZrHqgQDqS8
 
 ### About the project (paste as-is)
 
@@ -98,5 +98,5 @@ Chapters
 ## Links (copy into Devpost)
 
 - **Repository:** https://github.com/patelr31/PaperworkDecoder
-- **Video:** paste your YouTube link here after uploading
+- **Video:** https://youtu.be/DZrHqgQDqS8
 - **Hackathon:** https://firebasehybridaihackathon.devpost.com/

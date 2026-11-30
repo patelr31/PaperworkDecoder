@@ -2,6 +2,8 @@
 
 **Your medical bills, insurance statements and health records, explained in plain English on your iPhone. The documents never leave the phone.**
 
+**Demo video:** https://youtu.be/DZrHqgQDqS8
+
 Built for [#BuildHybridAI 2026](https://firebasehybridaihackathon.devpost.com/) with **Firebase AI Logic** hybrid inference on iOS. (Repository name: PaperworkDecoder.)
 
 ## The problem
