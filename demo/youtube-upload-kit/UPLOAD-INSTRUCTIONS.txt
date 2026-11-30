@@ -1,0 +1,30 @@
+YouTube upload kit: MedDecode demo
+==================================
+
+NOTE: This video is already on YouTube at https://youtu.be/DZrHqgQDqS8 and is linked in the Devpost
+submission and the GitHub README. If you upload it again, the hackathon links still point to the
+original. Prefer updating that video (thumbnail, subtitles, description) over uploading a new one.
+
+FILES
+- MedDecode-demo.mp4        The video (2:17, 1920x1080, H.264 + AAC)
+- thumbnail.png             Custom thumbnail (1280x720). Needs a verified YouTube account.
+- subtitles-english.srt     English subtitles with timing
+- title.txt                 Video title
+- description.txt           Video description, including chapters and links
+- tags.txt                  Tags (comma-separated)
+- end-credits.png           End-credits image (optional; the video already ends on an outro card)
+
+SETTINGS
+- Title: copy title.txt
+- Description: copy description.txt exactly. Chapters only work if the first timestamp is 0:00.
+- Thumbnail: upload thumbnail.png
+- Audience: "No, it's not made for kids"
+- Visibility: PUBLIC (required by the hackathon; Unlisted or Private won't count)
+- Category: Science & Technology
+- Language: English
+- Subtitles: Subtitles > Add language > English > Upload file > "With timing" > subtitles-english.srt
+- Tags: copy tags.txt
+- Comments: optional
+- Do not add copyrighted music.
+
+Title: MedDecode: medical bills and records explained privately on iPhone (#BuildHybridAI, Firebase AI Logic)

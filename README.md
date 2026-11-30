@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/app-icon.png" width="128" alt="MedDecode app icon"></p>
+
 # MedDecode
 
 **Your medical bills, insurance statements and health records, explained in plain English on your iPhone. The documents never leave the phone.**

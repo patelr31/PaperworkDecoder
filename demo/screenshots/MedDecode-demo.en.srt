@@ -1,0 +1,80 @@
+1
+00:00:00,900 --> 00:00:06,829
+Medical bills and insurance statements are
+confusing, and they are full of your most
+private information.
+
+2
+00:00:06,829 --> 00:00:09,426
+MedDecode explains them, right on your
+iPhone.
+
+3
+00:00:12,770 --> 00:00:15,219
+Snap, upload, or paste any document.
+
+4
+00:00:15,219 --> 00:00:21,410
+MedDecode recognises what it is, and Apple's
+on-device model reads it. Nothing is
+uploaded.
+
+5
+00:00:24,025 --> 00:00:30,403
+MedDecode shows what you owe, checks in code
+that the math adds up, and flags a possible
+duplicate charge.
+
+6
+00:00:30,403 --> 00:00:32,388
+This strep test was billed twice.
+
+7
+00:00:48,256 --> 00:00:52,788
+For an insurance denial, it explains why the
+claim was denied, and computes your
+
+8
+00:00:52,788 --> 00:00:55,281
+appeal deadline from the date on the notice.
+
+9
+00:00:56,601 --> 00:01:00,266
+It can draft an appeal letter, written
+entirely on the device.
+
+10
+00:01:09,643 --> 00:01:11,311
+Don't know a term? Tap it.
+
+11
+00:01:11,311 --> 00:01:18,112
+Only the term itself goes to Gemini, through
+Firebase AI Logic, with your permission.
+Never your document.
+
+12
+00:01:53,544 --> 00:01:55,445
+Health records work the same way.
+
+13
+00:01:55,445 --> 00:01:59,997
+Lab flags are checked in code against the
+ranges printed on your report, not by
+
+14
+00:01:59,997 --> 00:02:03,397
+AI, and every result reminds you to check
+with your doctor.
+
+15
+00:02:05,431 --> 00:02:09,083
+MedDecode. Your medical paperwork, explained
+privately.
+
+16
+00:02:09,083 --> 00:02:14,897
+Built with Firebase AI Logic hybrid
+inference, App Check, and Apple Foundation
+Models.
+
