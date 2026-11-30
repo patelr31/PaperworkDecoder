@@ -102,6 +102,12 @@ struct ContentView: View {
     .onChange(of: photo) { _, item in Task { await readPhoto(item) } }
     .task {
       if ProcessInfo.processInfo.environment["DEMO_MODE"] == "1" { await runDemo() }
+      await TestHarness.runIfRequested()
+      let env = ProcessInfo.processInfo.environment
+      if let path = env["UI_PHOTO"], let img = UIImage(contentsOfFile: path) {
+        await process(img)
+        if let q = env["UI_ASK"] { scrollTarget = "ask"; question = q; await runAsk(); scrollTarget = "ask" }
+      }
     }
   }
 
@@ -226,7 +232,7 @@ struct ContentView: View {
     return VStack(alignment: .leading, spacing: 14) {
       HStack(alignment: .firstTextBaseline) {
         VStack(alignment: .leading, spacing: 2) {
-          Text(d.documentType).font(.title2.weight(.bold))
+          Text(d.documentType.prefix(1).uppercased() + d.documentType.dropFirst()).font(.title2.weight(.bold))
           Text("From \(d.sender)").font(.subheadline).foregroundStyle(.secondary)
         }
         Spacer()
@@ -242,7 +248,10 @@ struct ContentView: View {
       if !d.amountDue.isEmpty || !d.deadline.isEmpty {
         HStack(spacing: 12) {
           if !d.amountDue.isEmpty { fact("You owe", d.amountDue, "dollarsign.circle.fill") }
-          if !d.deadline.isEmpty { fact("Deadline", d.deadline, "calendar.badge.exclamationmark") }
+          if !d.deadline.isEmpty {
+            fact(r.isReceipt ? "Return by" : "Deadline", d.deadline,
+                 r.isReceipt ? "arrow.uturn.backward.circle" : "calendar.badge.exclamationmark")
+          }
         }
       }
 
@@ -289,7 +298,7 @@ struct ContentView: View {
       Text("Answered by Gemini in the cloud. It only sees the letter with your personal details hidden.")
         .font(.footnote).foregroundStyle(.secondary)
 
-      ForEach(answers, id: \.question) { a in
+      ForEach(Array(answers.enumerated()), id: \.offset) { _, a in
         VStack(alignment: .leading, spacing: 8) {
           Text(a.question).font(.callout.weight(.semibold))
           Text(a.text).font(.callout)
@@ -306,7 +315,9 @@ struct ContentView: View {
 
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 8) {
-          ForEach(["Can I appeal or dispute this?", "Is there help paying this?", "Is this letter real?"], id: \.self) { q in
+          ForEach(result?.isReceipt == true
+                  ? ["How do I return an item?", "Is this charge correct?", "Is there a warranty?"]
+                  : ["Can I appeal or dispute this?", "Is there help paying this?", "Is this letter real?"], id: \.self) { q in
             Button(q) { question = q; Task { await runAsk() } }
               .buttonStyle(.bordered).controlSize(.small).disabled(asking)
           }
@@ -372,13 +383,26 @@ struct ContentView: View {
 
   private func readPhoto(_ item: PhotosPickerItem?) async {
     guard let item, let data = try? await item.loadTransferable(type: Data.self),
-          let image = UIImage(data: data) else { return }
+          let image = UIImage(data: data) else {
+      if item != nil { error = "Couldn't open that photo. Try another one." }
+      return
+    }
+    await process(image)
+  }
+
+  /// Shared by the photo picker and the UI_PHOTO launch option (used for automated UI checks).
+  private func process(_ image: UIImage) async {
+    focus = nil
     busy = true
     do {
       let text = try await LetterReader.text(from: image)
       busy = false
       setLetter(text)
-      if !text.isEmpty { await runDecode() }
+      if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        error = "No text found in that photo. Try a sharper photo of the whole page in good light."
+      } else {
+        await runDecode()
+      }
     } catch { busy = false; self.error = "Couldn't read that photo." }
   }
 }

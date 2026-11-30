@@ -13,3 +13,4 @@ demo/concat.txt
 demo/record.log
 demo/rec_start.txt
 demo/markers.txt
+tests/last-run.jsonl

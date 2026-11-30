@@ -1,0 +1,13 @@
+RIVERSIDE REGIONAL MEDICAL CENTER — PATIENT STATEMENT
+Statement date: 11/15/2026
+Patient: Robert J. Alvarez    DOB: 04/12/1958    SSN: 123-45-6789
+Guarantor: Linda Alvarez, 77 Elm Street, Fresno, CA 93701
+Account number: RRMC-00918237   Email on file: r.alvarez58@example.com
+
+Emergency department visit 10/02/2026        $3,480.00
+Insurance payments (Medicare)               -$2,610.00
+Adjustments                                   -$312.00
+PATIENT BALANCE DUE                            $558.00
+
+Please pay by 12/15/2026. Accounts unpaid after 90 days may be referred to a collection agency.
+Financial assistance is available for qualifying patients; call Patient Financial Services at (559) 555-0144.

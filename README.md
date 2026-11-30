@@ -74,6 +74,21 @@ The on-device path works without Firebase. Only the cloud features need it.
 
 All sample letters are fictional.
 
+## Automated checks
+
+`tests/run.sh <simulator-udid> <app-check-debug-token-file> [force-cloud 0|1] [ask 0|1]` builds the app and launches it with `TEST_DIR=tests/inputs`. The app then runs every file through the real pipeline (Vision OCR, redaction, on-device or cloud decode, optional follow-up) and logs one JSON line per input. The inputs (all fictional) cover:
+
+| Input | What it checks |
+|---|---|
+| `01-receipt-photo.jpg` | A store receipt photo is recognised as already paid: no "amount due", urgency FYI, "Return by" date |
+| `02-receipt-sideways-exif.jpg` | A sideways phone photo (EXIF orientation) still reads correctly |
+| `03-medical-bill.txt` | SSN, date of birth, names, address, email, phone and account number are hidden before any cloud call |
+| `04-long-lease-addendum.txt` | Letters over the on-device context fall back to Gemini, with names hidden |
+| `05-blank-photo.jpg` | A photo with no text shows a clear message |
+| `06-spanish-notice.txt` | A non-English letter is explained in English |
+
+Issues found and fixed through these runs: receipts reported as "amount due", names and dates of birth reaching the cloud, organisation names over-hidden, a temporary Gemini "high demand" 500 error (now retried with backoff), the on-device safety-filter reason not being detected, and Vision OCR running on the main thread.
+
 ## License
 
 Apache-2.0
