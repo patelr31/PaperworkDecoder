@@ -1,0 +1,15 @@
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+.swiftpm/
+# Firebase config is per-project; each developer adds their own
+PaperworkDecoder/GoogleService-Info.plist
+.env
+PaperworkDecoder.xcodeproj/
+demo/*.mp4
+demo/concat.txt
+demo/record.log
+demo/rec_start.txt
+demo/markers.txt

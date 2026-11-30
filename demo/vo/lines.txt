@@ -1,0 +1,7 @@
+s1|Tax bills. Insurance denials. Rent notices. Official letters are confusing, and they are full of your most private information. Paperwork Decoder explains them, right on your iPhone.
+s2|Paste a letter, or snap a photo. Apple's on-device Foundation Model reads it on the phone. Nothing is uploaded.
+s3|In seconds you get what it is, how much you owe, the deadline, and exactly what to do. The badge shows it ran on-device, and that account numbers and addresses were found and hidden.
+s4|Need more help? Ask a follow-up. Firebase A I Logic sends only the redacted letter to Gemini, grounded with Google Search, and shows its sources.
+s5|Not every iPhone has Apple Intelligence. When the on-device model is not available, the letter is too long, or Apple's safety filter declines it, Paperwork Decoder falls back to Gemini through Firebase A I Logic. Same schema, same screen, and still only the redacted text.
+s6|Photos work too. Apple's Vision framework reads the letter on the device first.
+s7|Paperwork Decoder. Private by default, cloud only when it helps. Built with Firebase A I Logic hybrid inference, App Check, and Apple Foundation Models.
