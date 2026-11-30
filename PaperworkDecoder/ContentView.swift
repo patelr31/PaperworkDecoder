@@ -94,10 +94,60 @@ let sampleMedical: [SampleLetter] = [
   """),
 ]
 
+let sampleBills: [SampleLetter] = [
+  SampleLetter(label: "Insurance denial", text: sampleLetters[1].text),
+  SampleLetter(label: "Urgent care bill", text: """
+  RIVERBEND URGENT CARE — ITEMIZED STATEMENT
+  Statement date: 11/24/2026     Account: RB-0049921
+  Date of service: 11/10/2026
+  Office visit, established patient (CPT 99213)        $185.00
+  Rapid strep test (CPT 87880)                          $42.00
+  Rapid strep test (CPT 87880)                          $42.00
+  Total charges                                         $269.00
+  Insurance paid (Valley Health Plan)                  -$151.20
+  Adjustments                                           -$33.80
+  Amount you owe                                         $84.00
+  Please pay by 12/15/2026. Questions about this bill? Call Patient Billing at (555) 310-2200.
+  """),
+  SampleLetter(label: "Hospital bill", text: """
+  RIVERSIDE REGIONAL MEDICAL CENTER — PATIENT STATEMENT
+  Statement date: 11/15/2026
+  Patient: Robert J. Alvarez    DOB: 04/12/1958    SSN: 123-45-6789
+  Guarantor: Linda Alvarez, 77 Elm Street, Fresno, CA 93701
+  Account number: RRMC-00918237   Email on file: r.alvarez58@example.com
+  
+  Emergency department visit 10/02/2026        $3,480.00
+  Insurance payments (Medicare)               -$2,610.00
+  Adjustments                                   -$312.00
+  PATIENT BALANCE DUE                            $558.00
+  
+  Please pay by 12/15/2026. Accounts unpaid after 90 days may be referred to a collection agency.
+  Financial assistance is available for qualifying patients; call Patient Financial Services at (559) 555-0144.
+  """),
+  SampleLetter(label: "EOB (not a bill)", text: """
+  SUMMITCARE HEALTH PLAN
+  EXPLANATION OF BENEFITS          THIS IS NOT A BILL
+  Member: Jonah R. Easterly    Member ID: SCH884410239    Group: 22019
+  Claim #: 2026-11-0048812    Statement date: 11/19/2026
+  Provider: Brightwater Orthopedics    Date of service: 10/28/2026
+  Service                 Billed      Plan discount   Plan paid    You may owe
+  Office visit, est.      $310.00     $122.40         $147.60      $40.00
+  X-ray, knee 3 views     $265.00     $118.75         $116.25      $30.00
+  TOTALS                  $575.00     $241.15         $263.85      $70.00
+  Your provider may bill you separately for the amount shown under "You may owe."
+  Do not pay this statement. Questions? Call Member Services at 1-800-555-0142.
+  Appeal rights: You may appeal this decision within 180 days of 11/19/2026.
+  """),
+]
+
 enum Mode: String, CaseIterable, Identifiable {
-  case letters = "Letters & bills"
-  case medical = "Medical (on-device only)"
+  case bills = "Bills & insurance"
+  case medical = "Health records"
+  case letters = "Other letters"
   var id: String { rawValue }
+  /// Bills, insurance statements and health records are read only on the iPhone, never in the cloud.
+  var onDeviceOnly: Bool { self != .letters }
+  var shortName: String { self == .bills ? "Bills" : (self == .medical ? "Records" : "Letters") }
 }
 
 struct ContentView: View {
@@ -113,7 +163,13 @@ struct ContentView: View {
   @State private var error: String?
   @State private var photo: PhotosPickerItem?
   @State private var scrollTarget: String?
-  @State private var mode: Mode = .letters
+  @State private var mode: Mode = .bills
+  @State private var bill: BillResult?
+  @State private var billDecoder = BillDecoder()
+  @State private var letterDraft: String?
+  @State private var drafting = false
+  @State private var lookups: [(term: String, text: String)] = []
+  @State private var lookingUp: String?
   @State private var medical: MedicalResult?
   @State private var medicalDecoder = MedicalDecoder()
   @State private var speaker = Speaker()
@@ -125,6 +181,8 @@ struct ContentView: View {
   @State private var offerMedicalMode = false
   @State private var carryOverText: String?
   @State private var textFromPhoto = false
+  @State private var showFileImporter = false
+  @State private var fileNote: String?
   @FocusState private var focus: Field?
   enum Field { case letter, question }
 
@@ -135,7 +193,7 @@ struct ContentView: View {
           VStack(alignment: .leading, spacing: 20) {
             intro
             Picker("Document type", selection: $mode) {
-              ForEach(Mode.allCases) { Text($0 == .letters ? "Letters & bills" : "Medical").tag($0) }
+              ForEach(Mode.allCases) { Text($0.shortName).tag($0) }
             }
             .pickerStyle(.segmented)
             .onChange(of: mode) { _, _ in
@@ -143,7 +201,7 @@ struct ContentView: View {
               clearAll()
               if let carried { carryOverText = nil; letter = carried; Task { await runDecode() } }
             }
-            if mode == .medical { medicalNotice }
+            if mode.onDeviceOnly { medicalNotice }
             inputCard.id("input")
             if let error {
               VStack(alignment: .leading, spacing: 10) {
@@ -152,8 +210,8 @@ struct ContentView: View {
                 if offerMedicalMode && mode == .letters {
                   Button {
                     carryOverText = letter
-                    mode = .medical
-                  } label: { Label("Explain it in Medical mode, on this iPhone", systemImage: "lock.doc") }
+                    mode = BillVerifier.money(letter) != nil && letter.range(of: #"(?i)\b(bill|balance|owe|charges|claim|benefits)\b"#, options: .regularExpression) != nil ? .bills : .medical
+                  } label: { Label("Read it privately on this iPhone instead", systemImage: "lock.doc") }
                   .buttonStyle(.borderedProminent).tint(.teal)
                 }
               }
@@ -161,12 +219,15 @@ struct ContentView: View {
             if mode == .letters, let result { resultCard(result).id("result") }
             if mode == .letters, result != nil { askCard.id("ask") }
             if mode == .medical, let medical { medicalCard(medical).id("result") }
+            if mode == .bills, let bill { billCard(bill).id("result") }
             settings.id("settings")
           }
           .padding(20)
         }
         .onChange(of: result?.millis) { _, _ in withAnimation { proxy.scrollTo("result", anchor: .top) } }
         .onChange(of: medical?.millis) { _, _ in withAnimation { proxy.scrollTo("result", anchor: .top) } }
+        .onChange(of: bill?.millis) { _, _ in withAnimation { proxy.scrollTo("result", anchor: .top) } }
+        .onChange(of: letterDraft) { _, d in if d != nil { withAnimation { proxy.scrollTo("draft", anchor: .center) } } }
         .onChange(of: scrollTarget) { _, t in
           guard let t else { return }
           withAnimation(.easeInOut(duration: 0.8)) { proxy.scrollTo(t, anchor: t == "ask" ? .bottom : .top) }
@@ -175,19 +236,26 @@ struct ContentView: View {
       }
       .scrollDismissesKeyboard(.interactively)
       .background(Color(.systemGroupedBackground))
-      .navigationTitle("Paperwork Decoder")
+      .navigationTitle("MedDecode")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { focus = nil } }
       }
     }
     .onChange(of: photo) { _, item in Task { await readPhoto(item) } }
+    .fileImporter(isPresented: $showFileImporter, allowedContentTypes: DocumentReader.supportedTypes,
+                  allowsMultipleSelection: false) { picked in
+      switch picked {
+      case .success(let urls): if let url = urls.first { Task { await readFile(url) } }
+      case .failure: error = "Couldn't open that file. Try another one."
+      }
+    }
     // Health information is never kept: hide it in the app switcher and erase it when the app leaves the screen.
     .overlay {
-      if (mode == .medical || MedicalContentDetector.looksMedical(letter)) && scenePhase != .active {
+      if (mode.onDeviceOnly || MedicalContentDetector.looksMedical(letter)) && scenePhase != .active {
         ZStack {
           Color(.systemBackground)
-          Label("Paperwork Decoder", systemImage: "lock.shield").font(.title2.weight(.semibold))
+          Label("MedDecode", systemImage: "lock.shield").font(.title2.weight(.semibold))
         }
         .ignoresSafeArea()
       }
@@ -203,16 +271,16 @@ struct ContentView: View {
         error = "Nothing was sent. This letter needs the cloud because your iPhone couldn't answer it on its own."
       }
     } message: {
-      Text("This uses Google Gemini. The app hides the names, addresses and account numbers it finds before sending. Google may review text sent to its free Gemini service, so never use this for medical documents. You can turn this off in settings below.")
+      Text("This uses Google Gemini through Firebase. Only what's needed is sent: a letter with the names, addresses and account numbers the app finds hidden, or just the term or code you tapped. Your bills, insurance statements and health records are never sent. Google may review text sent to its free Gemini service. You can turn this off in settings.")
     }
     .onAppear {
       let env = ProcessInfo.processInfo.environment
       // Automated demo/test runs grant consent for this launch only; it is never saved for real use.
-      let automated = env["DEMO_MODE"] == "1" || env["TEST_DIR"] != nil || env["UI_PHOTO"] != nil
+      let automated = env["DEMO_MODE"] == "1" || env["TEST_DIR"] != nil || env["UI_PHOTO"] != nil || env["UI_FILE"] != nil
       decoder.cloudConsent = cloudConsent || automated
     }
     .onChange(of: scenePhase) { _, phase in
-      if phase == .background && (mode == .medical || MedicalContentDetector.looksMedical(letter)) {
+      if phase == .background && (mode.onDeviceOnly || MedicalContentDetector.looksMedical(letter)) {
         clearAll(); speaker.stop()
       }
     }
@@ -220,6 +288,14 @@ struct ContentView: View {
       if ProcessInfo.processInfo.environment["DEMO_MODE"] == "1" { await runDemo() }
       await TestHarness.runIfRequested()
       let env = ProcessInfo.processInfo.environment
+      if let path = env["UI_FILE"] {
+        await readFile(URL(fileURLWithPath: path))
+        if let b = bill {
+          if env["UI_DRAFT"] == "1" { await draftLetter(b) }
+          if env["UI_LOOKUP"] == "1", let t = b.lookups.first { await lookUp(t) }
+          scrollTarget = "settings"
+        }
+      }
       if let path = env["UI_PHOTO"], let img = UIImage(contentsOfFile: path) {
         await process(img)
         if let q = env["UI_ASK"] { scrollTarget = "ask"; question = q; await runAsk(); scrollTarget = "ask" }
@@ -240,36 +316,35 @@ struct ContentView: View {
   private func runDemo() async {
     mark("start")
     await pause(10)
-    // 1. Letters, on-device: tax bill
-    mark("tax_fill"); setLetter(sampleLetters[0].text)
-    await pause(2)
-    mark("tax_decode"); await runDecode(); mark("tax_result")
-    await pause(10)
-    // 2. Cloud follow-up (redacted letter only)
-    scrollTarget = "ask"; await pause(1.2)
-    question = "Is there help paying this?"
-    mark("ask"); await runAsk(); mark("ask_result")
-    scrollTarget = "ask"
-    await pause(9)
-    // 3. Cloud fallback (simulated phone without Apple Intelligence): rent increase notice
-    scrollTarget = "settings"; await pause(1.2)
-    mark("toggle"); withAnimation { forceCloud = true }; decoder.forceCloud = true
+    // 1. Bills: urgent care bill, read on-device, math checked, duplicate flagged
+    mark("bill_fill"); setLetter(sampleBills[1].text)
     await pause(1.5)
+    mark("bill_decode"); await runDecode(); mark("bill_result")
+    await pause(11)
+    // 2. Insurance denial: reason, appeal deadline, on-device appeal letter, cloud term lookup
     scrollTarget = "input"; await pause(1)
-    mark("lease_fill"); setLetter(sampleLetters[2].text)
+    mark("deny_fill"); setLetter(sampleBills[0].text)
     await pause(1.5)
-    mark("lease_decode"); await runDecode(); mark("lease_result")
-    await pause(9)
-    withAnimation { forceCloud = false }; decoder.forceCloud = false
-    // 4. Medical mode: lab report, on-device only, flags checked against printed ranges
+    mark("deny_decode"); await runDecode(); mark("deny_result")
+    await pause(8)
+    if let b = bill {
+      mark("draft"); await draftLetter(b); mark("draft_done")
+      await pause(5)
+      if let t = b.lookups.first {
+        mark("lookup"); await lookUp(t); mark("lookup_done")
+        scrollTarget = "settings"
+        await pause(9)
+      }
+    }
+    // 3. Health records: lab results, flags checked against printed ranges
     scrollTarget = "input"; await pause(1)
-    mark("medical"); withAnimation { mode = .medical }
-    await pause(3)
-    mark("med_fill"); setLetter(sampleMedical[0].text)
-    await pause(2)
-    mark("med_decode"); await runDecode(); mark("med_result")
-    await pause(5)
-    scrollTarget = "settings"; await pause(8)
+    mark("records"); withAnimation { mode = .medical }
+    await pause(2.5)
+    mark("rec_fill"); setLetter(sampleMedical[0].text)
+    await pause(1.5)
+    mark("rec_decode"); await runDecode(); mark("rec_result")
+    await pause(4)
+    scrollTarget = "settings"; await pause(7)
     mark("end")
   }
 
@@ -277,9 +352,11 @@ struct ContentView: View {
 
   private var intro: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(mode == .medical ? "Medical paperwork, explained privately" : "Got a confusing letter?")
+      Text(mode == .bills ? "Understand your medical bills" : (mode == .medical ? "Understand your health records" : "Got a confusing letter?"))
         .font(.title.weight(.bold))
-      Text(mode == .medical
+      Text(mode == .bills
+           ? "Hospital bills, insurance statements (EOBs) and denials: what you really owe, whether the math adds up, and how to appeal. Read only by your iPhone."
+           : mode == .medical
            ? "Lab results, discharge papers and prescription labels are read only by your iPhone. They are never uploaded."
            : "Snap or paste it. Your phone explains it in plain English and finds the deadline and what to do. If the cloud is ever needed, it asks first and hides the personal details it finds.")
         .font(.body).foregroundStyle(.secondary)
@@ -290,9 +367,14 @@ struct ContentView: View {
     VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 10) {
         PhotosPicker(selection: $photo, matching: .images) {
-          Label(mode == .medical ? "Photo of document" : "Photo of letter", systemImage: "doc.viewfinder").fixedSize()
+          Label(mode == .letters ? "Photo" : "Photo", systemImage: "doc.viewfinder").fixedSize()
         }
         .buttonStyle(.bordered)
+        Button { showFileImporter = true } label: {
+          Label("File", systemImage: "folder").fixedSize()
+        }
+        .buttonStyle(.bordered)
+        .accessibilityHint("Pick a PDF, photo or text file. It is read on this iPhone.")
         Button {
           if let s = UIPasteboard.general.string { setLetter(s) }
         } label: { Label("Paste", systemImage: "doc.on.clipboard").fixedSize() }
@@ -309,7 +391,7 @@ struct ContentView: View {
           .frame(minHeight: 120, maxHeight: 220)
           .scrollContentBackground(.hidden)
         if letter.isEmpty {
-          Text(mode == .medical ? "…or type the document's text here" : "…or type the letter's text here")
+          Text(mode == .letters ? "…or type the letter's text here" : "…or type the document's text here")
             .foregroundStyle(.tertiary).padding(.top, 8).padding(.leading, 5)
             .allowsHitTesting(false)
         }
@@ -317,10 +399,15 @@ struct ContentView: View {
       .padding(10)
       .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
 
+      if let fileNote {
+        Label(fileNote, systemImage: "doc.text.magnifyingglass")
+          .font(.caption).foregroundStyle(.secondary)
+      }
+
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 8) {
           Text("Try:").font(.footnote).foregroundStyle(.secondary)
-          ForEach(mode == .medical ? sampleMedical : sampleLetters) { s in
+          ForEach(mode == .bills ? sampleBills : (mode == .medical ? sampleMedical : [sampleLetters[0], sampleLetters[2]])) { s in
             Button(s.label) { setLetter(s.text) }
               .buttonStyle(.bordered).controlSize(.small)
           }
@@ -332,7 +419,7 @@ struct ContentView: View {
       } label: {
         HStack {
           if busy { ProgressView().tint(.white); Text("Reading…") }
-          else { Image(systemName: mode == .medical ? "lock.doc" : "wand.and.sparkles"); Text(mode == .medical ? "Explain on this iPhone" : "Explain this letter") }
+          else { Image(systemName: mode.onDeviceOnly ? "lock.doc" : "wand.and.sparkles"); Text(mode.onDeviceOnly ? "Explain on this iPhone" : "Explain this letter") }
         }
         .font(.headline)
         .frame(maxWidth: .infinity, minHeight: 34)
@@ -420,8 +507,214 @@ struct ContentView: View {
     .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 12))
   }
 
+  // MARK: Bills & insurance
+
+  private func billCard(_ b: BillResult) -> some View {
+    VStack(alignment: .leading, spacing: 16) {
+      HStack(alignment: .firstTextBaseline) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(b.documentType.prefix(1).uppercased() + b.documentType.dropFirst()).font(.title2.weight(.bold))
+          let from = [b.provider, b.insurer].filter { !$0.isEmpty }.joined(separator: " · ")
+          if !from.isEmpty { Text(from).font(.subheadline).foregroundStyle(.secondary) }
+        }
+        Spacer()
+        Button { speaker.toggle(billSpoken(b)) } label: {
+          Image(systemName: speaker.speaking ? "stop.circle.fill" : "speaker.wave.2.circle.fill").font(.title)
+        }
+        .accessibilityLabel(speaker.speaking ? "Stop reading" : "Read aloud")
+      }
+
+      if b.isNotABill {
+        Label("This is not a bill. Don't pay from this statement; wait for the provider's bill and compare it with this one.",
+              systemImage: "checkmark.seal.fill")
+          .font(.callout.weight(.semibold)).foregroundStyle(.green)
+      }
+
+      Text(b.summary).font(.body)
+
+      // The money, each figure copied from the document and re-checked in code.
+      let rows: [(String, String)] = [("Billed", b.totalBilled), ("Insurance paid", b.insurancePaid),
+                                       ("Adjustments", b.adjustments), (b.isNotABill ? "You may owe later" : "You owe", b.patientOwes)]
+        .filter { !$0.1.isEmpty }
+      if !rows.isEmpty {
+        VStack(spacing: 6) {
+          ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+            HStack {
+              Text(row.0).font(i == rows.count - 1 ? .headline : .callout)
+              Spacer()
+              Text(row.1).font(i == rows.count - 1 ? .headline : .callout).monospacedDigit()
+            }
+          }
+          switch b.mathCheck {
+          case .addsUp:
+            Label("The math adds up: billed − paid − adjustments = what you owe", systemImage: "checkmark.circle.fill")
+              .font(.caption).foregroundStyle(.green).frame(maxWidth: .infinity, alignment: .leading)
+          case .doesNotAddUp(let expected):
+            Label("These numbers don't add up the way the app read them (billed − paid − adjustments = \(expected)). Compare with your document, and ask for an itemized bill if they really don't match.",
+                  systemImage: "exclamationmark.triangle.fill")
+              .font(.caption.weight(.semibold)).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading)
+          case .notEnoughInfo:
+            EmptyView()
+          }
+        }
+        .padding(12)
+        .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 12))
+      }
+
+      if !b.dueDate.isEmpty && !b.isNotABill { fact("Pay by", b.dueDate, "calendar") }
+
+      if !b.denialReason.isEmpty {
+        VStack(alignment: .leading, spacing: 6) {
+          Label("Why it wasn't fully paid", systemImage: "xmark.shield").font(.caption.weight(.semibold)).foregroundStyle(.red)
+          Text(b.denialReason).font(.callout)
+          if !b.appealDeadline.isEmpty {
+            Label("Appeal by \(b.appealDeadline)", systemImage: "calendar.badge.exclamationmark")
+              .font(.callout.weight(.semibold))
+          }
+        }
+      }
+
+      let dups = b.lines.filter(\.possibleDuplicate)
+      if !dups.isEmpty {
+        VStack(alignment: .leading, spacing: 4) {
+          Label("Possible duplicate charge", systemImage: "doc.on.doc.fill").font(.callout.weight(.semibold)).foregroundStyle(.orange)
+          Text("\(dups.first?.description ?? "") appears more than once. Ask the billing office whether you were charged twice.")
+            .font(.caption)
+        }
+      }
+
+      if !b.lines.isEmpty {
+        DisclosureGroup("Charges on this document (\(b.lines.count))") {
+          ForEach(Array(b.lines.enumerated()), id: \.offset) { _, l in
+            HStack(alignment: .top) {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(l.description).font(.callout)
+                Text([l.date, l.code.isEmpty ? "" : "Code \(l.code)"].filter { !$0.isEmpty }.joined(separator: " · "))
+                  .font(.caption2).foregroundStyle(.secondary)
+              }
+              Spacer()
+              Text(l.charged).font(.callout).monospacedDigit()
+              if l.possibleDuplicate { Image(systemName: "doc.on.doc.fill").foregroundStyle(.orange) }
+            }
+            .padding(.vertical, 2)
+          }
+        }
+        .font(.callout)
+      }
+
+      VStack(alignment: .leading, spacing: 8) {
+        Text("WHAT TO DO").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+        ForEach(Array(b.nextSteps.enumerated()), id: \.offset) { i, step in
+          HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("\(i + 1)").font(.caption.weight(.bold)).frame(minWidth: 22, minHeight: 22)
+              .background(Color.accentColor.opacity(0.15), in: .circle)
+            Text(step).font(.callout)
+          }
+        }
+      }
+
+      // On-device letter draft
+      VStack(alignment: .leading, spacing: 8) {
+        Button {
+          Task { await draftLetter(b) }
+        } label: {
+          if drafting { HStack { ProgressView(); Text("Writing on this iPhone…") } }
+          else { Label(b.denialReason.isEmpty ? "Draft a letter asking for an itemized bill" : "Draft an appeal letter",
+                       systemImage: "envelope.badge") }
+        }
+        .buttonStyle(.bordered).disabled(drafting)
+        if let draft = letterDraft {
+          Text(draft).font(.callout).textSelection(.enabled).id("draft")
+            .padding(12).background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 12))
+          ShareLink(item: draft) { Label("Share or save the letter", systemImage: "square.and.arrow.up") }
+          Text("Written on this iPhone. Fill in the [placeholders] and check every detail before sending. Not legal advice.")
+            .font(.caption2).foregroundStyle(.secondary)
+        }
+      }
+
+      // Cloud lookups: only the term or code is sent
+      if !b.lookups.isEmpty {
+        VStack(alignment: .leading, spacing: 8) {
+          Text("WHAT DOES THIS MEAN?").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+          ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+              ForEach(b.lookups, id: \.self) { term in
+                Button(term) { Task { await lookUp(term) } }
+                  .buttonStyle(.bordered).controlSize(.small).disabled(lookingUp != nil)
+              }
+            }
+          }
+          if let l = lookingUp { HStack { ProgressView(); Text("Asking Gemini about “\(l)”…").font(.caption) } }
+          ForEach(Array(lookups.enumerated()), id: \.offset) { _, item in
+            VStack(alignment: .leading, spacing: 4) {
+              Text(item.term).font(.callout.weight(.semibold))
+              Text(item.text).font(.callout)
+              EngineBadge(engine: .cloud, detail: "Only “\(item.term)” was sent, never your document", millis: 0)
+            }
+            .padding(10).background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 10))
+          }
+        }
+      }
+
+      EngineBadge(engine: .onDevice,
+                  detail: "Never left this iPhone" + (b.corrections > 0 ? " · \(b.corrections) AI detail(s) corrected against your document" : ""),
+                  millis: b.millis)
+      if b.fromPhoto {
+        Label("Read from a photo or scan: compare the amounts with your paper.", systemImage: "camera.viewfinder")
+          .font(.caption).foregroundStyle(.orange)
+      }
+      Label("Explains your document; not legal, financial or medical advice. Call your insurer or the billing office before paying or disputing.",
+            systemImage: "info.circle")
+        .font(.caption).foregroundStyle(.secondary)
+    }
+    .padding(18)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 18))
+    .privacySensitive()
+  }
+
+  private func billSpoken(_ b: BillResult) -> String {
+    var parts = [b.documentType + ".", b.summary]
+    if b.isNotABill { parts.append("This is not a bill.") }
+    if !b.patientOwes.isEmpty { parts.append("You owe \(b.patientOwes).") }
+    if !b.denialReason.isEmpty { parts.append("Reason: \(b.denialReason).") }
+    if !b.appealDeadline.isEmpty { parts.append("Appeal by \(b.appealDeadline).") }
+    parts += b.nextSteps
+    return parts.joined(separator: " ")
+  }
+
+  private func draftLetter(_ b: BillResult) async {
+    drafting = true
+    defer { drafting = false }
+    let id = requestID
+    do {
+      let text = try await billDecoder.draftLetter(for: b, document: letter)
+      if requestID == id { letterDraft = text }
+    } catch {
+      if requestID == id { self.error = "The on-device model couldn't write the letter. Nothing was sent anywhere." }
+    }
+  }
+
+  private func lookUp(_ term: String) async {
+    guard decoder.cloudConsent else {
+      pendingAfterConsent = { await lookUp(term) }
+      askConsent = true
+      return
+    }
+    lookingUp = term
+    defer { lookingUp = nil }
+    let id = requestID
+    do {
+      let text = try await TermLookup.explain(term)
+      let clean = text.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "*", with: "")
+      if requestID == id, !lookups.contains(where: { $0.term == term }) { lookups.append((term, clean)) }
+    } catch {
+      if requestID == id { self.error = "Couldn't look that up right now. Nothing from your document was sent." }
+    }
+  }
+
   private var medicalNotice: some View {
-    Label("Runs entirely on this iPhone. Your photo, its text and the explanation are never sent to us or any server, and nothing is saved.",
+    Label("Your document is read entirely on this iPhone. The photo or file, its text and the explanation are never sent to us or any server, and nothing is saved. Only a term you choose to look up is sent, with your permission.",
           systemImage: "lock.shield.fill")
       .font(.footnote)
       .foregroundStyle(.teal)
@@ -598,8 +891,8 @@ struct ContentView: View {
   }
 
   @ViewBuilder private var settings: some View {
-    if mode == .medical {
-      Text("Medical mode never uses the cloud, even when the on-device model is unavailable. On-device model: \(decoder.onDeviceStatus)")
+    if mode.onDeviceOnly {
+      Text("Bills, insurance statements and health records never use the cloud, even when the on-device model is unavailable. On-device model: \(decoder.onDeviceStatus)")
         .font(.caption).foregroundStyle(.secondary).padding(.top, 8)
     } else {
       lettersSettings
@@ -622,15 +915,16 @@ struct ContentView: View {
 
   // MARK: Actions
 
-  private func setLetter(_ s: String, fromPhoto: Bool = false) {
+  private func setLetter(_ s: String, fromPhoto: Bool = false, note: String? = nil) {
     textFromPhoto = fromPhoto
-    letter = s; result = nil; medical = nil; answers = []; error = nil; redaction = nil; offerMedicalMode = false
+    fileNote = note
+    letter = s; result = nil; medical = nil; bill = nil; letterDraft = nil; lookups = []; answers = []; error = nil; redaction = nil; offerMedicalMode = false
     speaker.stop()
   }
 
   private func clearAll() {
     requestID = UUID()   // results of requests still in flight are ignored
-    letter = ""; result = nil; medical = nil; answers = []; error = nil; redaction = nil; question = ""
+    letter = ""; result = nil; medical = nil; bill = nil; letterDraft = nil; lookups = []; answers = []; error = nil; redaction = nil; question = ""
     busy = false; asking = false; askConsent = false; pendingAfterConsent = nil; offerMedicalMode = false
     speaker.stop()
   }
@@ -641,6 +935,15 @@ struct ContentView: View {
     let startMode = mode
     busy = true; error = nil; answers = []; offerMedicalMode = false
     defer { if requestID == id { busy = false } }
+    if startMode == .bills {
+      do {
+        let b = try await billDecoder.decode(letter, statusIfUnavailable: decoder.onDeviceStatus, fromPhoto: textFromPhoto)
+        if requestID == id, mode == .bills { bill = b }
+      } catch {
+        if requestID == id { bill = nil; self.error = (error as? LocalizedError)?.errorDescription ?? "The on-device model couldn't read this document. Nothing was sent anywhere." }
+      }
+      return
+    }
     if startMode == .medical {
       do {
         let m = try await medicalDecoder.decode(letter, statusIfUnavailable: decoder.onDeviceStatus, fromPhoto: textFromPhoto)
@@ -703,6 +1006,28 @@ struct ContentView: View {
     await process(image)
   }
 
+  /// Files app import: PDFs (text layer or OCR), images and text files, all read on this iPhone.
+  private func readFile(_ url: URL) async {
+    focus = nil
+    let id = UUID(); requestID = id
+    let startMode = mode
+    busy = true; error = nil
+    do {
+      let r = try await DocumentReader.read(url)
+      guard requestID == id, mode == startMode else { return }
+      busy = false
+      var note = "Read \(url.lastPathComponent) on this iPhone"
+      if r.usedOCR { note += " with text recognition" }
+      if r.totalPages > r.pagesRead { note += " · first \(r.pagesRead) of \(r.totalPages) pages" }
+      setLetter(r.text, fromPhoto: r.usedOCR, note: note)
+      await runDecode()
+    } catch {
+      guard requestID == id else { return }
+      busy = false
+      self.error = (error as? LocalizedError)?.errorDescription ?? "Couldn't read that file."
+    }
+  }
+
   /// Shared by the photo picker and the UI_PHOTO launch option (used for automated UI checks).
   private func process(_ image: UIImage) async {
     focus = nil
@@ -752,7 +1077,7 @@ struct EngineBadge: View {
       Label(engine.rawValue, systemImage: engine == .onDevice ? "iphone" : "cloud")
         .font(.caption.weight(.semibold))
         .foregroundStyle(engine == .onDevice ? Color.teal : Color.indigo)
-      Text("\(detail) · \(String(format: "%.1f", Double(millis) / 1000)) s")
+      Text(millis > 0 ? "\(detail) · \(String(format: "%.1f", Double(millis) / 1000)) s" : detail)
         .font(.caption2).foregroundStyle(.secondary)
     }
     .padding(.horizontal, 10).padding(.vertical, 6)

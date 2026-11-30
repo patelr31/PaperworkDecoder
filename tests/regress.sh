@@ -12,4 +12,6 @@ run let-base letters tests/inputs
 run let-qa1 letters tests/qa/letters
 run let-qa2 letters tests/qa/round2/letters
 run let-qa1-cloud letters tests/qa/letters 1
+run bills bills tests/bills
+run files-med medical tests/files
 echo ALL_DONE

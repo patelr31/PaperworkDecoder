@@ -1,0 +1,11 @@
+Blue Ridge Health Plan — Explanation of Benefits / Notice of Adverse Benefit Determination
+
+Member: James T. Whitaker   Member ID: BRH4471029384   Claim # 2026-118874-01
+Provider: Riverside Imaging Center   Date of service: 10/14/2026
+Service: MRI lumbar spine without contrast   Billed: $2,310.00   Plan paid: $0.00
+
+Reason: Prior authorization was not obtained before the service was performed (code PA-02). \
+You may be responsible for the billed amount. You have the right to appeal this decision within \
+180 days of the date of this notice (November 20, 2026). To appeal, submit a written request with \
+supporting medical records to Appeals Unit, PO Box 9900. Your provider may also request a \
+retroactive authorization. Questions: call Member Services at 1-800-555-0199.

@@ -1,0 +1,9 @@
+BRIGHTWATER ORTHOPEDICS — PATIENT STATEMENT
+Patient: Jonah R. Easterly   DOB: 03/03/1985   Account #: BWO-2290117
+Statement date: 12/01/2026      PAYMENT DUE BY: 12/31/2026
+Date      Description                                 Charges    Ins. paid   Balance
+10/28/26  Office visit - knee pain, M25.561           $310.00    $270.00     $40.00
+10/28/26  X-ray knee 3 views (73562)                  $265.00    $235.00     $30.00
+          Diagnosis: Chondromalacia patellae, right knee; MRI recommended.
+AMOUNT DUE NOW: $70.00
+Pay online at brightwater.example.com/pay or call 555-0177. SSN on file: ***-**-4410

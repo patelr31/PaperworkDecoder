@@ -18,7 +18,7 @@ enum TestHarness {
     let medicalMode = env["TEST_MODE"] == "medical"
     let medicalDecoder = MedicalDecoder()
     let files = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [])
-      .filter { ["jpg", "jpeg", "png", "heic", "txt"].contains(($0 as NSString).pathExtension.lowercased()) }
+      .filter { ["jpg", "jpeg", "png", "heic", "txt", "pdf", "rtf"].contains(($0 as NSString).pathExtension.lowercased()) }
       .sorted()
     appLog.notice("TEST[\(run, privacy: .public)] begin \(files.count, privacy: .public) files forceCloud=\(decoder.forceCloud, privacy: .public)")
     for name in files {
@@ -29,16 +29,38 @@ enum TestHarness {
         let text: String
         if name.lowercased().hasSuffix(".txt") {
           text = try String(contentsOfFile: path, encoding: .utf8)
+        } else if name.lowercased().hasSuffix(".pdf") || name.lowercased().hasSuffix(".rtf") {
+          let r = try await DocumentReader.read(URL(fileURLWithPath: path))
+          text = r.text
+          record["ocrChars"] = text.count
+          record["usedOCR"] = r.usedOCR
+          record["pages"] = "\(r.pagesRead)/\(r.totalPages)"
         } else {
           guard let img = UIImage(contentsOfFile: path) else { throw HarnessError.unreadable }
           text = try await LetterReader.text(from: img)
           record["ocrChars"] = text.count
           record["ocrHead"] = String(text.prefix(80))
         }
+        if env["TEST_MODE"] == "bills" {
+          guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw HarnessError.noText }
+          let b = try await BillDecoder().decode(text, statusIfUnavailable: decoder.onDeviceStatus,
+                                                 fromPhoto: !name.lowercased().hasSuffix(".txt"))
+          let math: String
+          switch b.mathCheck { case .addsUp: math = "adds up"; case .doesNotAddUp(let e): math = "MISMATCH expected \(e)"; case .notEnoughInfo: math = "n/a" }
+          let items = ["type: \(b.documentType)", "notABill: \(b.isNotABill)", "billed: \(b.totalBilled)", "paid: \(b.insurancePaid)",
+                       "adjust: \(b.adjustments)", "owes: \(b.patientOwes)", "due: \(b.dueDate)", "math: \(math)",
+                       "denial: \(b.denialReason)", "appealBy: \(b.appealDeadline)",
+                       "duplicates: \(b.lines.filter(\.possibleDuplicate).map(\.description))",
+                       "lookups: \(b.lookups)", "steps: \(b.nextSteps)", "corrections: \(b.corrections)",
+                       "seconds: \(Int(Date().timeIntervalSince(started)))"]
+          for item in items { appLog.notice("TEST[\(run, privacy: .public)] item \(name, privacy: .public) :: \(item, privacy: .public)") }
+          appLog.notice("TEST[\(run, privacy: .public)] result {\"file\":\"\(name, privacy: .public)\",\"mode\":\"bills\"}")
+          continue
+        }
         if medicalMode {
           guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw HarnessError.noText }
           let m = try await medicalDecoder.decode(text, statusIfUnavailable: decoder.onDeviceStatus,
-                                                  fromPhoto: !name.lowercased().hasSuffix(".txt"))
+                                                  fromPhoto: !name.lowercased().hasSuffix(".txt") && !name.lowercased().hasSuffix(".pdf"))
           record["mode"] = "medical"
           record["documentType"] = m.documentType
           record["summary"] = m.summary

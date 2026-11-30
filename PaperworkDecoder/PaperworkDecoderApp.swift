@@ -9,6 +9,13 @@ struct PaperworkDecoderApp: App {
     // supplied with the FIRAAppCheckDebugToken environment variable or copied from the console log
     // and registered under Firebase console > App Check > Apps > Manage debug tokens.
     #if DEBUG
+      // Local test builds on a real phone: use the App Check debug token registered in the Firebase
+      // console. The file is git-ignored and only exists on the developer's machine.
+      if let url = Bundle.main.url(forResource: "AppCheckDebugToken", withExtension: "txt"),
+         let token = try? String(contentsOf: url, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+         !token.isEmpty {
+        UserDefaults.standard.set(token, forKey: "GACAppCheckDebugToken")
+      }
       AppCheck.setAppCheckProviderFactory(AppCheckDebugProviderFactory())
     #else
       AppCheck.setAppCheckProviderFactory(AppAttestProviderFactory())

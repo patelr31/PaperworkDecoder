@@ -1,9 +1,8 @@
-s1|Tax bills. Insurance denials. Rent notices. Official letters are confusing, and they are full of your most private information. Paperwork Decoder explains them, right on your iPhone.
-s2|Paste a letter, or snap a photo. Apple's on-device Foundation Model reads it on the phone. Nothing is uploaded.
-s3|In seconds you get what it is, how much you owe, the deadline, and exactly what to do. The badge shows it ran on-device, and that account numbers and addresses were found and hidden.
-s4b|Need more help? Ask a follow-up. Firebase A I Logic sends only the redacted letter to Gemini in the cloud. Your personal details stay on the phone.
-s5|Not every iPhone has Apple Intelligence. When the on-device model is not available, or a letter is too long, Paperwork Decoder asks your permission, then falls back to Gemini through Firebase A I Logic. Same schema, same screen, redacted text only.
-s6|Medical documents are different. In Medical mode, lab results, discharge papers and prescriptions are read only by the on-device model. They are never sent to the cloud, not even redacted.
-s7|High and low flags are checked in code against the ranges printed on your report, not by A I. Medicines are shown exactly as written, photos are read on the device, and every result reminds you to check with your doctor.
-s8|Photos work too. Apple's Vision framework reads the page on the device.
-s9|Paperwork Decoder. Private by default, cloud only when it helps, and never for your health records. Built with Firebase A I Logic hybrid inference, App Check, and Apple Foundation Models.
+s1|Medical bills and insurance statements are confusing, and they are full of your most private information. MedDecode explains them, right on your iPhone.
+s2|Snap, upload, or paste a bill. Apple's on-device Foundation Model reads it. Nothing is uploaded.
+s3|MedDecode shows what you owe, checks in code that the math adds up, and flags a possible duplicate charge. This strep test was billed twice.
+s4|For an insurance denial, it explains why the claim was denied, and computes your appeal deadline from the date on the notice.
+s5|It can draft an appeal letter, written entirely on the device.
+s6|Don't know a term? Tap it. Only the term itself goes to Gemini, through Firebase A I Logic, with your permission. Never your document.
+s7|Health records work the same way. Lab flags are checked in code against the ranges printed on your report, not by A I, and every result reminds you to check with your doctor.
+s9|MedDecode. Your medical paperwork, explained privately. Built with Firebase A I Logic hybrid inference, App Check, and Apple Foundation Models.

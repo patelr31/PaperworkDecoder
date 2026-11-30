@@ -16,3 +16,5 @@ demo/markers.txt
 tests/last-run.jsonl
 tests/results/
 build2/
+PaperworkDecoder/AppCheckDebugToken.txt
+build-device/

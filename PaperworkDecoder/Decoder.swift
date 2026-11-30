@@ -339,7 +339,7 @@ enum DecoderError: LocalizedError, Equatable {
     case .needsCloudConsent:
       return "This needs Google Gemini in the cloud. Allow it to continue."
     case .medicalNeedsOnDevice:
-      return "This looks like a medical document, so it won't be sent to the cloud. Switch to Medical mode to read it privately on this iPhone."
+      return "This looks like a medical document, so it won't be sent to the cloud. You can read it privately on this iPhone instead."
     }
   }
 }
