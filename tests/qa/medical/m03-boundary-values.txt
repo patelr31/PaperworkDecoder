@@ -1,0 +1,13 @@
+LAKESIDE CLINIC LAB — BASIC METABOLIC PANEL
+Patient: Dmitri A. Holloway   DOB: 12/01/1975   Collected: 09/18/2026
+Test               Result    Units     Reference Range
+Glucose            99        mg/dL     70-99
+Potassium          3.5       mmol/L    3.5-5.1
+Sodium             145       mmol/L    136-145
+Calcium            10.2      mg/dL     8.6-10.2
+Creatinine         0.70      mg/dL     0.70-1.30
+BUN                7         mg/dL     7-20
+LDL Cholesterol    100       mg/dL     <100
+HDL Cholesterol    40        mg/dL     >=40
+Triglycerides      150       mg/dL     <150
+All results reviewed by laboratory director.

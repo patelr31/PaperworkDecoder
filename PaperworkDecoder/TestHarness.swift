@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 import UIKit
 
@@ -13,6 +14,9 @@ enum TestHarness {
     let run = env["TEST_RUN"] ?? "0"
     let decoder = Decoder()
     decoder.forceCloud = env["TEST_FORCE_CLOUD"] == "1"
+    decoder.cloudConsent = env["TEST_NO_CONSENT"] != "1"
+    let medicalMode = env["TEST_MODE"] == "medical"
+    let medicalDecoder = MedicalDecoder()
     let files = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [])
       .filter { ["jpg", "jpeg", "png", "heic", "txt"].contains(($0 as NSString).pathExtension.lowercased()) }
       .sorted()
@@ -30,6 +34,27 @@ enum TestHarness {
           text = try await LetterReader.text(from: img)
           record["ocrChars"] = text.count
           record["ocrHead"] = String(text.prefix(80))
+        }
+        if medicalMode {
+          guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw HarnessError.noText }
+          let m = try await medicalDecoder.decode(text, statusIfUnavailable: decoder.onDeviceStatus,
+                                                  fromPhoto: !name.lowercased().hasSuffix(".txt"))
+          record["mode"] = "medical"
+          record["documentType"] = m.documentType
+          record["summary"] = m.summary
+          record["labs"] = m.labs.map { "\($0.name)=\($0.value) [\($0.range)] \($0.flag.rawValue)\($0.verified ? "" : " UNVERIFIED")" }
+          record["medicines"] = m.medicines.map { "\($0.stop ? "STOP " : "")\($0.name) :: \($0.instructions)\($0.copiedFromDocument ? "" : " [ORIGINAL LINE]")" }
+          record["dates"] = m.dates
+          record["questions"] = m.questions
+          record["corrections"] = m.corrections
+          record["hiddenPhotoLabs"] = m.hiddenPhotoLabs
+          for item in (record["labs"] as? [String] ?? []) + (record["medicines"] as? [String] ?? []) + m.dates.map({ "DATE " + $0 }) {
+            appLog.notice("TEST[\(run, privacy: .public)] item \(name, privacy: .public) :: \(item, privacy: .public)")
+          }
+          record["seconds"] = (Date().timeIntervalSince(started) * 10).rounded() / 10
+          let data = (try? JSONSerialization.data(withJSONObject: record, options: [.sortedKeys])) ?? Data()
+          appLog.notice("TEST[\(run, privacy: .public)] result \(String(decoding: data, as: UTF8.self), privacy: .public)")
+          continue
         }
         let red = Redactor.redact(text)
         record["redaction"] = red.summary
@@ -69,3 +94,7 @@ enum TestHarness {
 
   enum HarnessError: Error { case unreadable, noText }
 }
+
+#else
+@MainActor enum TestHarness { static func runIfRequested() async {} }
+#endif

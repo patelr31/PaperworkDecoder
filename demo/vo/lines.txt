@@ -1,7 +1,9 @@
 s1|Tax bills. Insurance denials. Rent notices. Official letters are confusing, and they are full of your most private information. Paperwork Decoder explains them, right on your iPhone.
 s2|Paste a letter, or snap a photo. Apple's on-device Foundation Model reads it on the phone. Nothing is uploaded.
 s3|In seconds you get what it is, how much you owe, the deadline, and exactly what to do. The badge shows it ran on-device, and that account numbers and addresses were found and hidden.
-s4|Need more help? Ask a follow-up. Firebase A I Logic sends only the redacted letter to Gemini, grounded with Google Search, and shows its sources.
-s5|Not every iPhone has Apple Intelligence. When the on-device model is not available, the letter is too long, or Apple's safety filter declines it, Paperwork Decoder falls back to Gemini through Firebase A I Logic. Same schema, same screen, and still only the redacted text.
-s6|Photos work too. Apple's Vision framework reads the letter on the device first.
-s7|Paperwork Decoder. Private by default, cloud only when it helps. Built with Firebase A I Logic hybrid inference, App Check, and Apple Foundation Models.
+s4b|Need more help? Ask a follow-up. Firebase A I Logic sends only the redacted letter to Gemini in the cloud. Your personal details stay on the phone.
+s5|Not every iPhone has Apple Intelligence. When the on-device model is not available, or a letter is too long, Paperwork Decoder asks your permission, then falls back to Gemini through Firebase A I Logic. Same schema, same screen, redacted text only.
+s6|Medical documents are different. In Medical mode, lab results, discharge papers and prescriptions are read only by the on-device model. They are never sent to the cloud, not even redacted.
+s7|High and low flags are checked in code against the ranges printed on your report, not by A I. Medicines are shown exactly as written, photos are read on the device, and every result reminds you to check with your doctor.
+s8|Photos work too. Apple's Vision framework reads the page on the device.
+s9|Paperwork Decoder. Private by default, cloud only when it helps, and never for your health records. Built with Firebase A I Logic hybrid inference, App Check, and Apple Foundation Models.

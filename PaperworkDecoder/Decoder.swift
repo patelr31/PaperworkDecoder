@@ -46,6 +46,7 @@ struct DecodeResult: Sendable {
   var millis: Int
   var onDeviceError: String? = nil
   var isReceipt = false
+  var isLikelyScam = false
 }
 
 struct Answer: Sendable {
@@ -77,6 +78,10 @@ final class Decoder {
     "You help people understand official paperwork. Always answer in plain English. Copy amounts and dates exactly."
 
   var forceCloud = false
+  /// The user agreed to send redacted letters to Google Gemini (Apple guideline 5.1.2(i)).
+  var cloudConsent = false
+  /// After the user allows the cloud, the retry skips the on-device attempt that already failed.
+  var skipOnDeviceOnce = false
 
   var onDeviceStatus: String {
     switch SystemLanguageModel.default.availability {
@@ -92,8 +97,12 @@ final class Decoder {
     let start = Date()
     var reason = ""
     var onDeviceError: String?
+    let skipOnDevice = skipOnDeviceOnce
+    skipOnDeviceOnce = false
     if forceCloud {
       reason = "Cloud mode (simulating a phone without Apple Intelligence)"
+    } else if skipOnDevice {
+      reason = "Your iPhone couldn't answer this, so Gemini answered with your permission"
     } else if !SystemLanguageModel.default.isAvailable {
       reason = onDeviceStatus + ", so Gemini answered"
     } else if original.count > Self.onDeviceCharacterBudget {
@@ -102,15 +111,18 @@ final class Decoder {
       do {
         let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: instructions)
         let response = try await session.respond(to: prompt(original), generating: Decoded.self)
-        return DecodeResult(decoded: ReceiptDetector.fix(response.content, text: original), engine: .onDevice,
+        return DecodeResult(decoded: LetterChecks.apply(response.content, text: original), engine: .onDevice,
                             reason: "Private: the letter never left this phone",
-                            millis: ms(since: start), isReceipt: ReceiptDetector.isReceipt(original))
+                            millis: ms(since: start), isReceipt: ReceiptDetector.isReceipt(original),
+                            isLikelyScam: ScamDetector.isLikelyScam(original))
       } catch {
         onDeviceError = String(describing: error)
-        appLog.error("On-device decode failed: \(String(reflecting: error), privacy: .public)")
+        appLog.error("On-device decode failed: \(String(describing: type(of: error)), privacy: .public) \(String(describing: error), privacy: .private)")
         let described = String(describing: error).lowercased()
         let generationError = error as? LanguageModelSession.GenerationError
-        if case .guardrailViolation? = generationError {
+        if error is LanguageModelError, described.contains("guardrail") {
+          reason = "Apple's on-device safety filter declined this letter, so Gemini answered"
+        } else if case .guardrailViolation? = generationError {
           reason = "Apple's on-device safety filter declined this letter, so Gemini answered"
         } else if described.contains("sensitive") || described.contains("unsafe") || described.contains("guardrail") {
           reason = "Apple's on-device safety filter declined this letter, so Gemini answered"
@@ -125,7 +137,9 @@ final class Decoder {
     }
 
     // Cloud fallback through Firebase AI Logic: same Foundation Models API, same schema,
-    // but only the redacted letter is sent.
+    // but only the redacted letter is sent, never medical documents, and only with consent.
+    if MedicalContentDetector.looksMedical(original) { throw DecoderError.medicalNeedsOnDevice(reason) }
+    guard cloudConsent else { throw DecoderError.needsCloudConsent(reason) }
     guard FirebaseApp.app() != nil else { throw DecoderError.firebaseNotConfigured }
     let gemini = FirebaseAI.firebaseAI(backend: .googleAI()).geminiLanguageModel(name: Self.cloudModelName)
     let cloudPrompt = prompt(redacted)
@@ -133,15 +147,19 @@ final class Decoder {
       let session = LanguageModelSession(model: gemini, instructions: self.instructions)
       return try await session.respond(to: cloudPrompt, generating: Decoded.self).content
     }
-    return DecodeResult(decoded: ReceiptDetector.fix(decoded, text: original), engine: .cloud,
+    return DecodeResult(decoded: LetterChecks.apply(decoded, text: original), engine: .cloud,
                         reason: reason + " · personal details hidden before sending",
                         millis: ms(since: start), onDeviceError: onDeviceError,
-                        isReceipt: ReceiptDetector.isReceipt(original))
+                        isReceipt: ReceiptDetector.isReceipt(original),
+                            isLikelyScam: ScamDetector.isLikelyScam(original))
   }
 
   /// Follow-up questions ("Can I appeal this?") go to Gemini with Google Search grounding, using the
   /// redacted letter only.
-  func ask(_ question: String, redacted: String) async throws -> Answer {
+  func ask(_ rawQuestion: String, redacted: String) async throws -> Answer {
+    let question = Redactor.redact(rawQuestion).text
+    if MedicalContentDetector.looksMedical(redacted + "\n" + rawQuestion) { throw DecoderError.medicalNeedsOnDevice("") }
+    guard cloudConsent else { throw DecoderError.needsCloudConsent("") }
     guard FirebaseApp.app() != nil else { throw DecoderError.firebaseNotConfigured }
     let start = Date()
     let ai = FirebaseAI.firebaseAI(backend: .googleAI())
@@ -165,7 +183,7 @@ final class Decoder {
       response = try await ai.generativeModel(modelName: Self.cloudModelName, tools: [.googleSearch()])
         .generateContent(text)
     } catch {
-      appLog.notice("Grounded answer unavailable, using plain Gemini: \(String(describing: error), privacy: .public)")
+      appLog.notice("Grounded answer unavailable, using plain Gemini: \(String(describing: type(of: error)), privacy: .public)")
       grounded = false
       response = try await withRetry {
         try await ai.generativeModel(modelName: Self.cloudModelName).generateContent(text)
@@ -197,12 +215,12 @@ final class Decoder {
     while true {
       do { return try await op() } catch {
         let text = String(describing: error)
-        let transient = ["500", "503", "429", "high demand", "UNAVAILABLE", "INTERNAL", "timed out", "-1001"]
-          .contains { text.contains($0) }
+        let transient = text.range(of: #"httpResponseCode: (429|500|502|503|504)\b|high demand|NSURLErrorDomain.*-1001|timed out"#,
+                                   options: .regularExpression) != nil
         attempt += 1
         guard transient, attempt < 3 else { throw error }
-        appLog.notice("Cloud call failed (attempt \(attempt, privacy: .public)), retrying: \(text.prefix(160), privacy: .public)")
-        try? await Task.sleep(for: .seconds(delay))
+        appLog.notice("Cloud call failed (attempt \(attempt, privacy: .public)), retrying")
+        try await Task.sleep(for: .seconds(delay))   // throws if the request was cancelled
         delay *= 2
       }
     }
@@ -211,20 +229,88 @@ final class Decoder {
   private func ms(since start: Date) -> Int { Int(Date().timeIntervalSince(start) * 1000) }
 }
 
+/// Gift cards, crypto and wire transfers are classic scam payment demands. When a letter asks for
+/// them, the app never repeats the payment instructions; it warns instead.
+enum ScamDetector {
+  private static let payment = ["gift card", "gift cards", "google play", "itunes", "steam card", "bitcoin", "crypto",
+                                "cryptocurrency", "western union", "moneygram", "wire transfer", "bitcoin atm"]
+  private static let threats = ["arrest", "arrested", "warrant", "suspend your social security", "suspended", "do not tell",
+                                "final warning", "act immediately", "within 24 hours", "legal action", "deportation",
+                                "jail", "police", "lawsuit will be filed", "frozen", "keep this confidential"]
+  private static func hasWord(_ t: String, _ w: String) -> Bool {
+    t.range(of: "\\b" + NSRegularExpression.escapedPattern(for: w) + "\\b", options: .regularExpression) != nil
+  }
+  static func isLikelyScam(_ text: String) -> Bool {
+    let t = text.lowercased()
+    return payment.contains { hasWord(t, $0) } && threats.contains { hasWord(t, $0) }
+  }
+
+  static func fix(_ d: Decoded) -> Decoded {
+    var out = d
+    out.amountDue = ""
+    out.urgency = .actNow
+    out.plainSummary = "This looks like a scam. Real agencies and companies don't ask for gift cards, crypto or wire transfers."
+    out.nextSteps = ["Don't pay, and don't call any number in this letter",
+                     "Contact the agency using the number on its official website",
+                     "Report it at reportfraud.ftc.gov"]
+    out.ifIgnored = ""
+    out.deadline = ""   // don't repeat the scammer's pressure deadline
+    return out
+  }
+}
+
+enum LetterChecks {
+  /// Scam warning, receipts / "not a bill", and a sender that must actually appear in the letter.
+  static func apply(_ d: Decoded, text: String) -> Decoded {
+    var out = ReceiptDetector.fix(d, text: text)
+    if ScamDetector.isLikelyScam(text) { out = ScamDetector.fix(out) }
+    // Never tell people to hand over secrets the letter didn't ask for (and never via the app).
+    let secrets = ["social security", "ssn", "password", "pin number", " pin ", "bank account number", "card number",
+                   "routing number", "verification code", "one-time code"]
+    let safeSteps = out.nextSteps.filter { step in
+      let l = " " + step.lowercased() + " "
+      return !secrets.contains { l.contains($0) }
+    }
+    if safeSteps.count != out.nextSteps.count {
+      out.nextSteps = safeSteps.isEmpty ? ["Contact the sender using the phone number on its official website"] : safeSteps
+    }
+    if text.uppercased().contains("THIS IS NOT A BILL") { out.deadline = "" }
+    if !out.sender.isEmpty, !MedicalVerifier.containsLoosely(text, out.sender) {
+      out.sender = ""   // the model named a sender that isn't in the letter: show none rather than a guess
+    }
+    return out
+  }
+}
+
 /// Receipts are already paid, but models often report the total as "amount due". This deterministic
 /// check makes sure the app never tells someone to pay a receipt again.
 enum ReceiptDetector {
   static func isReceipt(_ text: String) -> Bool {
     let t = text.uppercased()
-    let hasTotal = t.contains("TOTAL")
-    let paidSignals = ["APPROVED", "AUTH", "CHANGE DUE", "CASH TEND", "VISA", "MASTERCARD", "AMEX", "DEBIT",
-                       "PAID", "THANK YOU FOR SHOPPING", "REG ", "CASHIER", "RECEIPT"]
-    let hits = paidSignals.filter { t.contains($0) }.count
-    let dueSignals = ["AMOUNT DUE", "BALANCE DUE", "PLEASE PAY", "PAST DUE", "DUE DATE", "PAY BY"]
-    return hasTotal && hits >= 2 && !dueSignals.contains { t.contains($0) }
+    func has(_ word: String) -> Bool {
+      t.range(of: "\\b" + NSRegularExpression.escapedPattern(for: word) + "\\b", options: .regularExpression) != nil
+    }
+    let dueSignals = ["AMOUNT DUE", "BALANCE DUE", "TOTAL DUE", "PAYMENT DUE", "DUE BY", "DUE DATE", "PLEASE PAY",
+                      "PAST DUE", "PAY BY", "UNPAID", "INVOICE", "STATEMENT", "MINIMUM PAYMENT", "AUTOPAY",
+                      "AMOUNT TO PAY", "ON OR BEFORE", "NEW BALANCE", "CURRENT CHARGES", "REMIT", "BILLING PERIOD",
+                      "SERVICE PERIOD", "PREVIOUS BALANCE", "ACCOUNT SUMMARY", "AMOUNT DUE NOW"]
+    if dueSignals.contains(where: has) { return false }
+    let strong = ["CHANGE DUE", "CASH TEND", "APPROVED", "AUTH CODE", "THANK YOU FOR SHOPPING", "CASHIER",
+                  "REG", "SUBTOTAL", "ITEMS SOLD", "TRANSACTION"]
+    let cardLast4 = t.range(of: #"(\*{4,}|X{4,})\s?\d{4}\b"#, options: .regularExpression) != nil
+    let hits = strong.filter(has).count + (cardLast4 ? 1 : 0)
+    return has("TOTAL") && hits >= 2
   }
 
   static func fix(_ d: Decoded, text: String) -> Decoded {
+    if text.uppercased().contains("THIS IS NOT A BILL") {
+      var out = d
+      out.amountDue = ""
+      out.nextSteps = d.nextSteps.filter { !$0.lowercased().hasPrefix("pay") }
+      if out.nextSteps.isEmpty { out.nextSteps = ["Keep this for your records and compare it with any bill you receive"] }
+      if out.urgency == .actNow { out.urgency = .soon }
+      return out
+    }
     guard isReceipt(text) else { return d }
     var out = d
     if !out.amountDue.isEmpty { out.amountDue = "" }
@@ -242,10 +328,44 @@ enum ReceiptDetector {
   }
 }
 
-enum DecoderError: LocalizedError {
+enum DecoderError: LocalizedError, Equatable {
   case firebaseNotConfigured
+  case needsCloudConsent(String)
+  case medicalNeedsOnDevice(String)
   var errorDescription: String? {
-    "Cloud features need Firebase. Add GoogleService-Info.plist to the app."
+    switch self {
+    case .firebaseNotConfigured:
+      return "Cloud features need Firebase. Add GoogleService-Info.plist to the app."
+    case .needsCloudConsent:
+      return "This needs Google Gemini in the cloud. Allow it to continue."
+    case .medicalNeedsOnDevice:
+      return "This looks like a medical document, so it won't be sent to the cloud. Switch to Medical mode to read it privately on this iPhone."
+    }
+  }
+}
+
+/// Health information must not go to the Gemini Developer API (its terms forbid sensitive data and
+/// allow human review on the free tier), so medical-looking letters are kept on the device.
+enum MedicalContentDetector {
+  private static let strong = ["diagnosis", "diagnosed", "prescription", "rx#", "rx #", "discharge instructions", "discharge summary",
+                               "lab report", "laboratory", "mrn", "medical record", "explanation of benefits", "date of service",
+                               "physician", "hospital", "medicare", "medicaid", "mri", "x-ray", "ct scan", "dosage",
+                               "refills", "pharmacy", "prior authorization", "oncology", "chemotherapy", "hiv", "pregnan",
+                               "mental health", "therapy", "patient", "paciente", "receta", "diagnóstico", "médico", "laboratorio"]
+  private static let weak = ["clinic", "doctor", "dr.", "medical", "health plan", "insurance", "claim", "procedure", "tablet",
+                             "capsule", "symptom", "treatment", "salud", "hospitalización"]
+  static func looksMedical(_ text: String) -> Bool {
+    let t = text.lowercased()
+    func hasWord(_ w: String) -> Bool {
+      t.range(of: "(?<![a-záéíóúñ])" + NSRegularExpression.escapedPattern(for: w), options: .regularExpression) != nil
+    }
+    let strongHits = strong.filter(hasWord).count
+    let weakHits = weak.filter(hasWord).count
+    // Doses and lab units are strong evidence on their own.
+    let doses = t.range(of: #"\b\d+(\.\d+)?\s?(mg|mcg|mmol/l|mg/dl|g/dl)\b"#, options: .regularExpression) != nil
+    let strongScore = strongHits + (doses ? 1 : 0)
+    // Needs real medical evidence; generic words ("insurance", "claim") alone are not enough.
+    return (strongScore >= 1 && strongScore * 2 + weakHits >= 3) || weakHits >= 4
   }
 }
 
@@ -270,8 +390,13 @@ enum Redactor {
   /// Labels that introduce a person's name on official mail (English and Spanish).
   private static let nameLabels =
     "Patient|Guarantor|Owner|Member|Tenant|Landlord|Insured|Policyholder|Customer|Client|Cliente|Name|Nombre|" +
-    "To|Dear|Attn|Attention|Cashier|Beneficiary|Applicant|Taxpayer|Employee|Resident|Estimado|Estimada|Sr\\.|Sra\\."
+    "To|Dear|Attn|Attention|Cashier|Beneficiary|Applicant|Taxpayer|Employee|Resident|Estimado|Estimada|Sr\\.|Sra\\.|" +
+    "Juror|Defendant|Plaintiff|Debtor|Creditor|Recipient|Addressee|Cardholder|Driver|Registered owner|Respondent|Petitioner|" +
+    "Account holder|Holder|Officer|Issued to|Bill to|Ship to|Sold to|Insured name|Subscriber"
   private static let nameWord = "[A-ZÁÉÍÓÚÑ][a-záéíóúñ'’-]+"
+  private static let stopWords = "(?:This|That|The|Your|Our|Decision|Number|License|Notice|Appeal|Account|Office|Court|" +
+    "Department|Payment|Policy|Claim|Bill|Statement|Letter|Date|Amount|Total|Due|Address|Phone|Email|" +
+    "Appeal|Valued|Customer|Sir|Madam|Friend|Member|Services|Service|Of|For|And|Or)"
 
   static func redact(_ input: String) -> Redaction {
     var text = input
@@ -297,24 +422,26 @@ enum Redactor {
 
     // Government IDs
     replace(#"\b\d{3}-\d{2}-\d{4}\b"#, with: "[SSN]", label: "ID numbers")
+    replace(#"((?:SSN|social security(?: number| no\.?)?)\s*:?\s*)\d{9}\b"#, with: "$1[SSN]", label: "ID numbers")
+    replace(#"((?:MRN|medical record(?: number| no\.?)?)\s*#?:?\s*)[A-Z0-9-]{4,}"#, with: "$1[MRN]", label: "ID numbers")
     // Dates of birth (keep the label, hide the date)
     replace(#"((?:DOB|D\.O\.B\.|date of birth|birth ?date|fecha de nacimiento)\s*:?\s*)(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|[A-Z][a-z]+ \d{1,2}, \d{4})"#,
             with: "$1[DOB]", label: "dates of birth")
     // Payment cards (masked or full)
-    replace(#"(?:\*{4,}|X{4,}|x{4,})[\s-]?\d{4}\b|\b(?:\d{4}[\s-]){3}\d{4}\b"#, with: "[CARD]", label: "card numbers")
+    replace(#"(?:\*{4,}|X{4,}|x{4,})[\s-]?\d{4}\b|\b(?:\d{4}[\s-]){3}\d{4}\b|\b\d{15,16}\b"#, with: "[CARD]", label: "card numbers")
     // Emails
     replace(#"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}"#, with: "[EMAIL]", label: "emails")
     // Phone numbers
     replace(#"\(?\b\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b"#, with: "[PHONE]", label: "phone numbers")
     // Account, policy, case, claim, member, parcel numbers: labelled IDs with 5+ digits
-    replace(#"(?<=(account|acct|policy|case|claim|member|parcel|\bid|no\.|number|cuenta|n[úu]mero|p[óo]liza|expediente|#)[^\n\d]{0,12})[A-Z0-9-]*\d{5,}[A-Z0-9-]*"#,
+    replace(#"(?<=(account|acct|policy|case|claim|member|parcel|\bid|no\.|number|cuenta|n[úu]mero|p[óo]liza|expediente|plate|citation|ticket|license|permit|vin|#)[^\n\d]{0,12})[A-Z0-9-]*\d[\d-]{4,}[A-Z0-9-]*"#,
             with: "[ACCOUNT]", label: "account numbers")
     // Street addresses
-    replace(#"\b\d{1,6}\s+(?:[A-Z][a-z]+\s){1,3}(?:St|Street|Ave|Avenue|Rd|Road|Dr|Drive|Ln|Lane|Blvd|Ct|Court|Way|Pl|Place|Pkwy|Hwy|Ter|Cir)\b\.?"#,
-            with: "[ADDRESS]", label: "addresses")
+    replace(#"\b\d{1,6}\s+(?:(?:[A-Z][a-z]+|[A-Z]{2,})\s){1,3}(?i:St|Street|Ave|Avenue|Rd|Road|Dr|Drive|Ln|Lane|Blvd|Ct|Court|Way|Pl|Place|Pkwy|Hwy|Ter|Cir)\b\.?(?:,?\s*(?:Apt|Apartment|Unit|Suite|Ste|#)\.?\s*[A-Za-z0-9-]+)?"#,
+            with: "[ADDRESS]", label: "addresses", caseInsensitive: false)
     // Names that follow a label ("Patient: Robert J. Alvarez", "To: Priya Raman")
     let orgWords = "Services|Service|Center|Centre|Department|Dept|Office|Financial|Management|Unit|Team|Desk|Support|Billing|Plan|Company|Bank|Hospital|Clinic|Market|County|City|State"
-    let labelled = replace("((?:\\b(?:\(nameLabels)))\\s*:?\\s+)(?!(?:\(nameWord)\\s+){0,3}(?:\(orgWords))\\b)(\(nameWord)(?: [A-Z]\\.)?(?: \(nameWord)){0,3})",
+    let labelled = replace("((?:\\b(?:\(nameLabels)))\\s*:?\\s+)(?!(?:\(nameWord)\\s+){0,3}(?:\(orgWords))\\b)((?!\(stopWords)\\b)\(nameWord)(?: [A-Z]\\.)?(?: (?!\(stopWords)\\b)\(nameWord)(?: [A-Z]\\.)?){0,2})",
                            with: "$1[NAME]", label: "names", caseInsensitive: false)
     knownNames += labelled
 
@@ -358,10 +485,57 @@ enum LetterReader {
       request.recognitionLevel = .accurate
       request.usesLanguageCorrection = true
       try VNImageRequestHandler(cgImage: cg, orientation: orientation).perform([request])
-      return (request.results ?? [])
-        .compactMap { $0.topCandidates(1).first?.string }
-        .joined(separator: "\n")
+      return rows(from: request.results ?? [])
     }.value
+  }
+}
+
+extension LetterReader {
+  /// Vision returns table columns as separate pieces of text. Group pieces whose vertical centres line
+  /// up into one row (left to right), so "Potassium   5.9   HH   3.5-5.1" stays on one line.
+  static func rows(from observations: [VNRecognizedTextObservation]) -> String {
+    let raw = observations.compactMap { o -> (box: CGRect, text: String, o: VNRecognizedTextObservation)? in
+      o.topCandidates(1).first.map { (o.boundingBox, $0.string, o) }
+    }
+    // Plain letters keep Vision's reading order; only table-like pages (many short pieces) are regrouped.
+    let short = raw.filter { $0.box.width < 0.3 }.count
+    guard raw.count >= 6, Double(short) / Double(raw.count) > 0.5 else {
+      return raw.map(\.text).joined(separator: "\n")
+    }
+    // Straighten a tilted photo: estimate the page angle from each piece's top edge.
+    let angles = raw.compactMap { r -> Double? in
+      let dx = r.o.topRight.x - r.o.topLeft.x, dy = r.o.topRight.y - r.o.topLeft.y
+      return dx > 0.02 ? atan2(dy, dx) : nil
+    }.sorted()
+    let tilt = angles.isEmpty ? 0 : angles[angles.count / 2]
+    let c = cos(-tilt), sn = sin(-tilt)
+    let items = raw.map { r -> (y: Double, h: Double, x: Double, maxX: Double, text: String) in
+      let (mx, my) = (r.box.midX, r.box.midY)
+      return (mx * sn + my * c, r.box.height, mx * c - my * sn - r.box.width / 2, mx * c - my * sn + r.box.width / 2, r.text)
+    }.sorted { $0.y > $1.y }
+    var rows: [[(y: Double, h: Double, x: Double, maxX: Double, text: String)]] = []
+    for item in items {
+      if let last = rows.last {
+        let avgY = last.map(\.y).reduce(0, +) / Double(last.count)
+        let avgH = last.map(\.h).reduce(0, +) / Double(last.count)
+        if abs(item.y - avgY) < 0.45 * min(avgH, item.h) { rows[rows.count - 1].append(item); continue }
+      }
+      rows.append([item])
+    }
+    // Side-by-side panels: split a row at a wide gap when each half reads as its own lab line.
+    var lines: [String] = []
+    for row in rows {
+      let sorted = row.sorted { $0.x < $1.x }
+      let whole = sorted.map(\.text).joined(separator: "   ")
+      var split: [String]? = nil
+      for i in 1..<max(sorted.count, 1) where sorted[i].x - sorted[i - 1].maxX > 0.06 {
+        let left = sorted[..<i].map(\.text).joined(separator: "   ")
+        let right = sorted[i...].map(\.text).joined(separator: "   ")
+        if !LabRangeParser.parse(left).isEmpty && !LabRangeParser.parse(right).isEmpty { split = [left, right]; break }
+      }
+      lines += split ?? [whole]
+    }
+    return lines.joined(separator: "\n")
   }
 }
 

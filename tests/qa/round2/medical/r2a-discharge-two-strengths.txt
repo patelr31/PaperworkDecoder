@@ -1,0 +1,23 @@
+HILLCREST COMMUNITY HOSPITAL - AFTER VISIT SUMMARY
+Patient: Ezekiel P. Marchetti   DOB: 04/25/1952   MRN: 6650193
+Discharge date: 11/26/2026
+
+STOP taking these medicines:
+- Naproxen 500 mg tablet
+- Metoprolol tartrate 25 mg tablet
+
+START taking these medicines:
+- Metoprolol succinate ER 25 mg tablet
+    Take 1 tablet by mouth once daily in the morning.
+- Furosemide 20 mg tablet
+    Take 2 tablets (40 mg) by mouth every morning for 3 days, then take 1 tablet (20 mg) every morning.
+
+CONTINUE taking these medicines:
+- Clopidogrel 75 mg tablet
+    Take 1 tablet by mouth daily. Do NOT stop taking this medicine unless your cardiologist tells you to.
+- Metformin 500 mg tablet
+    Take 1 tablet by mouth twice daily with meals. Stop if you have vomiting or cannot eat, and call your doctor.
+
+Other instructions:
+Stop smoking. Weigh yourself every morning.
+Follow up with Dr. Renata Silva (cardiology) on 12/03/2026 at 9:15 AM.

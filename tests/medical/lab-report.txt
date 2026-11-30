@@ -1,0 +1,15 @@
+QUEST-LIKE DIAGNOSTICS — LABORATORY REPORT
+Patient: Harold W. Jensen   DOB: 03/22/1951   MRN: 00483920
+Ordering physician: Dr. Mei Lin, Internal Medicine   Collected: 11/20/2026
+COMPREHENSIVE METABOLIC PANEL
+Glucose, fasting        142 mg/dL     (70-99)      H
+Creatinine              1.48 mg/dL    (0.70-1.30)  H
+eGFR                    48 mL/min/1.73m2 (>=60)    L
+Potassium               4.6 mmol/L    (3.5-5.1)
+Sodium                  139 mmol/L    (136-145)
+LIPID PANEL
+LDL Cholesterol         168 mg/dL     (<100)       H
+HDL Cholesterol         38 mg/dL      (>=40)       L
+Triglycerides           210 mg/dL     (<150)       H
+Hemoglobin A1c          7.4 %         (<5.7)       H
+Comment: Results consistent with prior. Please follow up with ordering provider.

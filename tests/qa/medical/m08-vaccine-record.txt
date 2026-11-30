@@ -1,0 +1,11 @@
+IMMUNIZATION RECORD — PINE COUNTY PUBLIC HEALTH
+Name: Oliver T. Nakamura-Reyes     Date of Birth: 06/15/2019
+Vaccine                 Dose   Date Given    Lot#        Site
+DTaP                    1      08/15/2019    A12B3       L thigh
+DTaP                    2      10/16/2019    A44C1       R thigh
+DTaP                    3      12/18/2019    B90D2       L thigh
+MMR                     1      06/20/2020    M77K9       L arm
+Varicella               1      06/20/2020    V33Q1       R arm
+Influenza (2026-2027)   1      10/09/2026    FL2611      L arm
+NEXT DUE: DTaP dose 4 and MMR dose 2 — due by 06/15/2024 (OVERDUE)
+Kindergarten school entry requires all doses before 08/24/2026.

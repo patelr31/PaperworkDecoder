@@ -1,0 +1,13 @@
+NORTHFIELD REGIONAL LAB SERVICES — FINAL REPORT
+Patient: Tobias Q. Wren      DOB: 07/14/1968     Sex: M     Acct: 55120934
+Collected: 10/02/2026 07:45   Reported: 10/02/2026 15:10   Provider: Dr. Ana Belo
+TEST                     RESULT    FLAG   UNITS        REFERENCE
+Potassium                5.9       HH     mmol/L       3.5 - 5.1
+Sodium                   128       LL     mmol/L       136 - 145
+Total Cholesterol        212       *      mg/dL        <= 200
+HDL Cholesterol          44               mg/dL        > 40
+Glucose                  104       A      mg/dL        Ref: 70-99
+TSH                      0.21      L      uIU/mL       0.45 to 4.50
+Vitamin D, 25-OH         19        L      ng/mL        30.0-100.0
+Ferritin                 410       H      ng/mL        24 – 336
+Comment: Critical values (HH/LL) called to Dr. Belo at 15:02 on 10/02/2026.

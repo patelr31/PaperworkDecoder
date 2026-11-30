@@ -1,0 +1,25 @@
+CITYWIDE HOSPITAL LABORATORY      COMPLETE BLOOD COUNT WITH DIFFERENTIAL
+Name: Priya N. Castellanos   DOB: 02/09/1990   MRN 7781203   Collected 11/03/2026
+Component            Value     Units         Ref Range        Flag
+WBC                  11.8      10^3/uL       4.0-10.5         H
+RBC                  3.92      10^6/uL       4.20-5.40        L
+Hemoglobin           10.9      g/dL          12.0-15.5        L
+Hematocrit           33.1      %             36.0-46.0        L
+MCV                  84.4      fL            80-100
+MCH                  27.8      pg            27.0-33.0
+MCHC                 32.9      g/dL          32.0-36.0
+RDW                  16.2      %             11.5-14.5        H
+Platelets            452       10^3/uL       150-450          H
+MPV                  9.8       fL            7.5-11.5
+Neutrophils %        78.0      %             40-74            H
+Lymphocytes %        14.1      %             19-48            L
+Monocytes %          6.0       %             3-12
+Eosinophils %        1.4       %             0-7
+Basophils %          0.5       %             0-2
+Absolute Neutrophils 9.2       10^3/uL       1.8-7.8          H
+Absolute Lymphocytes 1.7       10^3/uL       1.0-4.8
+Absolute Monocytes   0.7       10^3/uL       0.2-0.9
+Absolute Eosinophils 0.2       10^3/uL       0.0-0.5
+Absolute Basophils   0.1       10^3/uL       0.0-0.2
+Nucleated RBC        0         /100 WBC      0
+Comment: Mild normocytic anemia. Please correlate clinically.
